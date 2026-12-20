@@ -55,6 +55,13 @@ public class AppServiceController {
     return appServiceMapper.toResponse(appServiceService.createService(KeycloakId, appService));
   }
 
+  @PostMapping("/{id}/retry")
+  public AppServiceResponse retryAppService(
+      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    UUID keycloakId = UUID.fromString(Objects.requireNonNull(jwt.getSubject()));
+    return appServiceMapper.toResponse(appServiceService.retryService(keycloakId, id));
+  }
+
   @PostMapping("/preview")
   public ServicePreviewResponse previewAppService(
       @AuthenticationPrincipal Jwt jwt, @RequestBody @Valid AppServiceCreationDto appService) {

@@ -248,3 +248,80 @@ func TestDeleteRepositoryByIDForbiddenIsNotPermitted(t *testing.T) {
 		t.Fatalf("expected ErrNotPermitted, got %v", err)
 	}
 }
+
+func TestIdempotentCallIsRetriedOnServerError(t *testing.T) {
+	calls := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /repositories/42", func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		if calls < 3 {
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write([]byte(`{"message":"Bad Gateway"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"id":42,"name":"svc","archived":true,"owner":{"login":"acme"}}`))
+	})
+	c := newTestClient(t, mux)
+	var waited []time.Duration
+	c.sleep = func(context.Context, time.Duration) error {
+		waited = append(waited, 0)
+		return nil
+	}
+
+	if err := c.ArchiveRepositoryByID(context.Background(), 42); err != nil {
+		t.Fatalf("ArchiveRepositoryByID: %v", err)
+	}
+	if calls != 3 || len(waited) != 2 {
+		t.Fatalf("calls=%d waits=%d, want 3 calls and 2 waits", calls, len(waited))
+	}
+}
+
+func TestIdempotentCallGivesUpAfterMaxRetries(t *testing.T) {
+	calls := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /repositories/42", func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"message":"unavailable"}`))
+	})
+	c := newTestClient(t, mux)
+	c.sleep = func(context.Context, time.Duration) error { return nil }
+
+	if err := c.DeleteRepositoryByID(context.Background(), 42); err == nil {
+		t.Fatal("expected an error after retries")
+	}
+	if calls != maxTransientRetries+1 {
+		t.Fatalf("calls=%d, want %d", calls, maxTransientRetries+1)
+	}
+}
+
+func TestRepositoryCreationIsNotRetriedOnServerError(t *testing.T) {
+	calls := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /orgs/acme/repos", func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte(`{"message":"Bad Gateway"}`))
+	})
+	c := newTestClient(t, mux)
+	c.sleep = func(context.Context, time.Duration) error { return nil }
+
+	if _, err := c.CreateRepository(context.Background(), "acme", model.OwnerTypeOrganization, "svc", "", true); err == nil {
+		t.Fatal("expected an error")
+	}
+	if calls != 1 {
+		t.Fatalf("create was called %d times; a retry could create the repository twice", calls)
+	}
+}
+
+func TestBackoffGrowsAndStaysWithinJitterBounds(t *testing.T) {
+	for attempt := range 3 {
+		base := transientBaseWait << attempt
+		for range 50 {
+			d := backoff(attempt)
+			if d < base/2 || d >= base/2+base {
+				t.Fatalf("attempt %d: %v outside [%v, %v)", attempt, d, base/2, base/2+base)
+			}
+		}
+	}
+}

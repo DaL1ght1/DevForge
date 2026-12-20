@@ -10,6 +10,7 @@ import {
   ExternalLink,
   GitBranch,
   RefreshCw,
+  RotateCcw,
   Server,
   Shield,
   Trash2,
@@ -73,6 +74,8 @@ export default function ServiceDetailPage() {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [deletePermanently, setDeletePermanently] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState<string | null>(null);
 
   const serviceId = params?.id as string;
 
@@ -117,6 +120,21 @@ export default function ServiceDetailPage() {
       active = false;
     };
   }, [serviceId]);
+
+  const handleRetry = async () => {
+    if (!service) return;
+    setRetrying(true);
+    setRetryError(null);
+    try {
+      setService(await servicesApi.retry(service.id));
+    } catch (err) {
+      setRetryError(
+        err instanceof Error ? err.message : "Could not retry provisioning",
+      );
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   const handleDeleteConfirm = async () => {
     if (!service) return;
@@ -201,6 +219,11 @@ export default function ServiceDetailPage() {
               <p className="text-xs text-zinc-400 max-w-2xl mt-1">
                 {service.description || "No service description provided."}
               </p>
+              {retryError && (
+                <div className="mt-2 max-w-2xl">
+                  <ErrorAlert error={retryError} />
+                </div>
+              )}
               {service.failureReason && (
                 <p className="mt-2 max-w-2xl rounded border border-rose-900/60 bg-rose-950/30 px-3 py-2 text-xs text-rose-300">
                   {service.failureReason}
@@ -222,6 +245,17 @@ export default function ServiceDetailPage() {
               >
                 <ExternalLink className="mr-1.5 h-3.5 w-3.5" /> Deploy
               </Button>
+              {service.status === "FAILED" && !service.repositoryUrl && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  isLoading={retrying}
+                  onClick={handleRetry}
+                  title="Provision this service again with the same options"
+                >
+                  <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Retry
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"

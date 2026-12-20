@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math/rand/v2"
 	"sync"
 	"time"
 
@@ -22,7 +23,16 @@ const (
 	statusCompleted = "COMPLETED"
 	statusFailed    = "FAILED"
 	statusSkipped   = "SKIPPED"
+
+	pushAttempts    = 3
+	publishAttempts = 3
+	dlqSuffix       = "-dlq"
+	errorHeader     = "x-devforge-error"
 )
+
+type messageWriter interface {
+	WriteMessages(ctx context.Context, msgs ...kafka.Message) error
+}
 
 type ProjectRenderer interface {
 	Render(ctx context.Context, req model.GenerationRequest) (*generator.Project, error)
@@ -63,6 +73,7 @@ type Dependencies struct {
 	PerInstallation int
 	JobTimeout      time.Duration
 	ClaimBackoff    time.Duration
+	RetryBackoff    time.Duration
 }
 
 type Options struct {
@@ -76,7 +87,8 @@ type Options struct {
 
 type ProvisionWorker struct {
 	readers []*kafka.Reader
-	writer  *kafka.Writer
+	writer  messageWriter
+	dlq     messageWriter
 	deps    Dependencies
 	limiter *installationLimiter
 }
@@ -104,7 +116,7 @@ func UserTokenClients(token string) (RepoClient, error) {
 }
 
 func NewProvisionWorker(opts Options, deps Dependencies) *ProvisionWorker {
-	ensureTopics(opts.Brokers, max(opts.Partitions, 1), opts.RequestTopic, opts.ResponseTopic)
+	ensureTopics(opts.Brokers, max(opts.Partitions, 1), opts.RequestTopic, opts.ResponseTopic, opts.RequestTopic+dlqSuffix)
 
 	readers := make([]*kafka.Reader, max(opts.Concurrency, 1))
 	for i := range readers {
@@ -125,12 +137,22 @@ func NewProvisionWorker(opts Options, deps Dependencies) *ProvisionWorker {
 		Topic:    opts.ResponseTopic,
 		Balancer: &kafka.Hash{},
 	}
-	return newWorker(readers, writer, deps)
+	dlq := &kafka.Writer{
+		Addr:     kafka.TCP(opts.Brokers...),
+		Topic:    opts.RequestTopic + dlqSuffix,
+		Balancer: &kafka.Hash{},
+	}
+	w := newWorker(readers, writer, deps)
+	w.dlq = dlq
+	return w
 }
 
-func newWorker(readers []*kafka.Reader, writer *kafka.Writer, deps Dependencies) *ProvisionWorker {
+func newWorker(readers []*kafka.Reader, writer messageWriter, deps Dependencies) *ProvisionWorker {
 	if deps.ClaimBackoff <= 0 {
 		deps.ClaimBackoff = time.Second
+	}
+	if deps.RetryBackoff <= 0 {
+		deps.RetryBackoff = time.Second
 	}
 	return &ProvisionWorker{
 		readers: readers,
@@ -210,6 +232,10 @@ func (w *ProvisionWorker) consume(ctx context.Context, id int, reader *kafka.Rea
 		var req model.ProvisionRequest
 		if err := json.Unmarshal(msg.Value, &req); err != nil {
 			log.Printf("[Kafka Worker %d] Malformed JSON request: %v", id, err)
+			if dlqErr := w.deadLetter(ctx, msg, fmt.Sprintf("malformed JSON: %v", err)); dlqErr != nil {
+				log.Printf("[Kafka Worker %d] Could not dead-letter malformed message: %v", id, dlqErr)
+				continue
+			}
 			if commitErr := reader.CommitMessages(ctx, msg); commitErr != nil {
 				log.Printf("[Kafka Worker %d] Failed to commit malformed message: %v", id, commitErr)
 			}
@@ -354,7 +380,7 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 		}
 	}
 
-	if err := w.deps.Pusher.PushProject(ctx, project, repo.CloneURL, tokens, reused); err != nil {
+	if err := w.push(ctx, project, repo.CloneURL, tokens, reused); err != nil {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		if deleteErr := client.DeleteRepository(cleanupCtx, req.OwnerLogin, req.ServiceName, repo.ID); deleteErr != nil {
@@ -368,6 +394,46 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 	resp.RepositoryURL = repo.HTMLURL
 	resp.RepositoryID = repo.ID
 	return resp
+}
+
+func (w *ProvisionWorker) push(ctx context.Context, project *generator.Project, remoteURL string, tokens git.TokenSource, force bool) error {
+	var err error
+	for attempt := range pushAttempts {
+		if attempt > 0 {
+			log.Printf("[Kafka Worker] Push to %s failed (attempt %d/%d): %v; retrying", remoteURL, attempt, pushAttempts, err)
+			if waitErr := w.wait(ctx, attempt); waitErr != nil {
+				return err
+			}
+			force = true
+		}
+		if err = w.deps.Pusher.PushProject(ctx, project, remoteURL, tokens, force); err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
+func (w *ProvisionWorker) wait(ctx context.Context, attempt int) error {
+	d := w.deps.RetryBackoff << (attempt - 1)
+	d = d/2 + time.Duration(rand.Int64N(int64(d)))
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(d):
+		return nil
+	}
+}
+
+func (w *ProvisionWorker) deadLetter(ctx context.Context, msg kafka.Message, reason string) error {
+	if w.dlq == nil {
+		return nil
+	}
+	headers := append([]kafka.Header{}, msg.Headers...)
+	headers = append(headers,
+		kafka.Header{Key: errorHeader, Value: []byte(reason)},
+		kafka.Header{Key: "x-devforge-source", Value: []byte(fmt.Sprintf("%s/%d/%d", msg.Topic, msg.Partition, msg.Offset))},
+	)
+	return w.dlq.WriteMessages(ctx, kafka.Message{Key: msg.Key, Value: msg.Value, Headers: headers})
 }
 
 func (w *ProvisionWorker) executeTeardown(ctx context.Context, req model.ProvisionRequest, resp model.ProvisionResponse) model.ProvisionResponse {
@@ -461,10 +527,17 @@ func (w *ProvisionWorker) publishResponse(ctx context.Context, resp model.Provis
 		return err
 	}
 
-	err = w.writer.WriteMessages(ctx, kafka.Message{
-		Key:   []byte(resp.ServiceID),
-		Value: payload,
-	})
+	message := kafka.Message{Key: []byte(resp.ServiceID), Value: payload}
+	for attempt := range publishAttempts {
+		if attempt > 0 {
+			if waitErr := w.wait(ctx, attempt); waitErr != nil {
+				break
+			}
+		}
+		if err = w.writer.WriteMessages(ctx, message); err == nil {
+			break
+		}
+	}
 	if err != nil {
 		log.Printf("[Kafka Worker] Failed to send response for service [%s]: %v", resp.ServiceName, err)
 		return err
@@ -477,7 +550,12 @@ func (w *ProvisionWorker) Close() {
 	for _, r := range w.readers {
 		_ = r.Close()
 	}
-	_ = w.writer.Close()
+	if closer, ok := w.writer.(interface{ Close() error }); ok {
+		_ = closer.Close()
+	}
+	if closer, ok := w.dlq.(interface{ Close() error }); ok {
+		_ = closer.Close()
+	}
 }
 
 type installationLimiter struct {

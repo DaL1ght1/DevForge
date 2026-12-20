@@ -26,6 +26,7 @@ import com.example.devforge.exception.WorkspaceNotFoundException;
 import com.example.devforge.mapper.AppServiceMapper;
 import com.example.devforge.repository.AppServiceRepository;
 import com.example.devforge.repository.GithubInstallationRepository;
+import com.example.devforge.repository.OutboxEventRepository;
 import com.example.devforge.repository.ProvisioningJobRepository;
 import com.example.devforge.repository.UserRepository;
 import com.example.devforge.service.AppServiceService;
@@ -43,6 +44,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @Slf4j
@@ -58,6 +60,8 @@ public class AppServiceImplementation implements AppServiceService {
   private final GithubInstallationRepository githubInstallationRepository;
   private final ServiceBlueprintResolver blueprints;
   private final ServiceTeardown serviceTeardown;
+  private final OutboxEventRepository outboxEvents;
+  private final JsonMapper jsonMapper;
 
   @Override
   @Transactional
@@ -159,6 +163,86 @@ public class AppServiceImplementation implements AppServiceService {
             ? appServiceRepository.findById(id)
             : appServiceRepository.findByIdVisibleToMember(id, keycloakId))
         .orElseThrow(() -> new AppServiceNotFoundException(id));
+  }
+
+  @Override
+  @Transactional
+  public AppService retryService(UUID userKeycloakId, UUID serviceId) {
+    AppService service =
+        appServiceRepository
+            .findById(serviceId)
+            .orElseThrow(() -> new AppServiceNotFoundException(serviceId));
+    try {
+      workspaceService.requireRole(
+          service.getWorkspace().getId(), userKeycloakId, WorkspaceRole.ADMIN);
+    } catch (WorkspaceNotFoundException e) {
+      throw new AppServiceNotFoundException(serviceId);
+    }
+    if (service.getStatus() != ServiceStatus.FAILED || service.getRepositoryId() != null) {
+      throw new ConflictException("Only failed services without a repository can be retried");
+    }
+    if (service.getApplication() != null) {
+      throw new ConflictException("Services that belong to an application cannot be retried alone");
+    }
+    ProvisionerClient.ProvisionRequest previous =
+        provisioningJobRepository
+            .findTopByServiceIdAndActionOrderByCreatedAtDesc(
+                serviceId, ProvisioningAction.PROVISION)
+            .flatMap(job -> outboxEvents.findFirstByJobIdOrderByCreatedAtDesc(job.getId()))
+            .map(
+                event ->
+                    jsonMapper.readValue(
+                        event.getPayload(), ProvisionerClient.ProvisionRequest.class))
+            .orElseThrow(
+                () -> new ConflictException("The original provisioning request is not available"));
+    GithubInstallation installation =
+        githubInstallationRepository
+            .findFirstByWorkspaceIdAndStatusOrderByCreatedAtAsc(
+                service.getWorkspace().getId(), GithubInstallationStatus.ACTIVE)
+            .orElseThrow(
+                () ->
+                    new GithubNotConnectedException(
+                        "Connect a GitHub account to this workspace before retrying"));
+
+    ProvisioningJob job =
+        provisioningJobRepository.save(
+            ProvisioningJob.builder()
+                .service(service)
+                .status(ProvisioningStatus.PENDING)
+                .installationId(installation.getInstallationId())
+                .build());
+    service.setStatus(ServiceStatus.CREATING);
+    service.setFailureReason(null);
+    service.setRepositoryOwner(installation.getAccountLogin());
+    appServiceRepository.save(service);
+
+    eventPublisher.publishEvent(
+        new ProvisionRequestedEvent(
+            new ProvisionerClient.ProvisionRequest(
+                ProvisionerClient.CONTRACT_VERSION,
+                job.getId(),
+                service.getId(),
+                null,
+                previous.serviceName(),
+                previous.templateName(),
+                previous.templateVersion(),
+                previous.artifactDigest(),
+                previous.packageName(),
+                previous.className(),
+                previous.description(),
+                previous.variables(),
+                previous.features(),
+                null,
+                installation.getInstallationId(),
+                installation.getAccountLogin(),
+                installation.getAccountType() == GithubAccountType.ORGANIZATION
+                    ? "Organization"
+                    : "User",
+                previous.visibility(),
+                ProvisioningAction.PROVISION.name(),
+                null)));
+    log.info("Retrying provisioning of service {} with job {}", serviceId, job.getId());
+    return service;
   }
 
   @Override

@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 
 import com.example.devforge.TestcontainersConfiguration;
 import com.example.devforge.client.ProvisionerClient;
+import com.example.devforge.config.kafka.KafkaConfig;
 import com.example.devforge.config.kafka.KafkaProperties;
 import com.example.devforge.config.keycloak.KeycloakAdminClient;
 import com.example.devforge.dto.AppServiceCreationDto;
@@ -46,8 +47,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -547,7 +552,39 @@ class KafkaServiceImplementationIntegrationTest {
             .build());
   }
 
+  @Test
+  void undeserializableResponseIsDeadLettered() {
+    String key = UUID.randomUUID().toString();
+    Map<String, Object> producerConfig =
+        Map.of(
+            ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafkaContainer.getBootstrapServers(),
+            ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class,
+            ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+    try (KafkaProducer<String, String> producer = new KafkaProducer<>(producerConfig)) {
+      producer.send(new ProducerRecord<>(kafkaProperties.responseTopic(), key, "{not json"));
+    }
+
+    try (KafkaConsumer<String, String> consumer =
+        topicConsumer(kafkaProperties.responseTopic() + KafkaConfig.DLQ_SUFFIX)) {
+      List<ConsumerRecord<String, String>> dead = new ArrayList<>();
+      long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+      do {
+        for (ConsumerRecord<String, String> record : consumer.poll(Duration.ofMillis(200))) {
+          if (key.equals(record.key())) dead.add(record);
+        }
+      } while (dead.isEmpty() && System.nanoTime() < deadline);
+
+      assertThat(dead).hasSize(1);
+      assertThat(dead.getFirst().value()).isEqualTo("{not json");
+      assertThat(dead.getFirst().headers().lastHeader("kafka_dlt-exception-fqcn")).isNotNull();
+    }
+  }
+
   private KafkaConsumer<String, String> requestConsumer() {
+    return topicConsumer(kafkaProperties.requestTopic());
+  }
+
+  private KafkaConsumer<String, String> topicConsumer(String topic) {
     Map<String, Object> config =
         Map.of(
             ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafkaContainer.getBootstrapServers(),
@@ -555,7 +592,7 @@ class KafkaServiceImplementationIntegrationTest {
             ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
     KafkaConsumer<String, String> consumer = new KafkaConsumer<>(config);
     List<TopicPartition> partitions =
-        consumer.partitionsFor(kafkaProperties.requestTopic()).stream()
+        consumer.partitionsFor(topic).stream()
             .map(info -> new TopicPartition(info.topic(), info.partition()))
             .toList();
     consumer.assign(partitions);

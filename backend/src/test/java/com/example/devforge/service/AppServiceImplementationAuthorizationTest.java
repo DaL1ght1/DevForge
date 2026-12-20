@@ -21,6 +21,7 @@ import com.example.devforge.exception.UnauthorizedAccessException;
 import com.example.devforge.exception.WorkspaceNotFoundException;
 import com.example.devforge.repository.AppServiceRepository;
 import com.example.devforge.repository.GithubInstallationRepository;
+import com.example.devforge.repository.OutboxEventRepository;
 import com.example.devforge.repository.ProvisioningJobRepository;
 import com.example.devforge.repository.TemplateVersionRepository;
 import com.example.devforge.repository.UserRepository;
@@ -34,6 +35,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
+import tools.jackson.databind.json.JsonMapper;
 
 class AppServiceImplementationAuthorizationTest {
 
@@ -66,7 +68,9 @@ class AppServiceImplementationAuthorizationTest {
               new TemplateManifestCache(new TemplateManifestParser()),
               new TemplateSelectionResolver(),
               new TemplateContextResolver()),
-          mock(ServiceTeardown.class));
+          mock(ServiceTeardown.class),
+          mock(OutboxEventRepository.class),
+          JsonMapper.builder().build());
 
   private final UUID userA = UUID.randomUUID();
   private final UUID orgId = UUID.randomUUID();

@@ -20,6 +20,7 @@ import com.example.devforge.entity.WorkspaceType;
 import com.example.devforge.exception.ConflictException;
 import com.example.devforge.repository.AppServiceRepository;
 import com.example.devforge.repository.GithubInstallationRepository;
+import com.example.devforge.repository.OutboxEventRepository;
 import com.example.devforge.repository.ProvisioningJobRepository;
 import com.example.devforge.repository.UserRepository;
 import com.example.devforge.service.AppServiceService.DeleteOutcome;
@@ -30,6 +31,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import tools.jackson.databind.json.JsonMapper;
 
 class AppServiceDeleteTest {
 
@@ -47,7 +49,9 @@ class AppServiceDeleteTest {
           workspaceService,
           mock(GithubInstallationRepository.class),
           mock(ServiceBlueprintResolver.class),
-          teardown);
+          teardown,
+          mock(OutboxEventRepository.class),
+          JsonMapper.builder().build());
 
   private final UUID user = UUID.randomUUID();
   private final UUID serviceId = UUID.randomUUID();

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"devforge/provisioner/internal/generator"
 	"devforge/provisioner/internal/git"
@@ -112,16 +113,21 @@ type push struct {
 }
 
 type fakePusher struct {
-	err    error
-	mu     sync.Mutex
-	pushes []push
+	err      error
+	failures int
+	mu       sync.Mutex
+	pushes   []push
 }
 
 func (p *fakePusher) PushProject(ctx context.Context, _ *generator.Project, remoteURL string, tokens git.TokenSource, force bool) error {
 	token, _ := tokens.Token(ctx)
 	p.mu.Lock()
+	defer p.mu.Unlock()
 	p.pushes = append(p.pushes, push{remoteURL, token, force})
-	p.mu.Unlock()
+	if p.failures > 0 {
+		p.failures--
+		return errors.New("transient push failure")
+	}
 	return p.err
 }
 
@@ -151,6 +157,9 @@ func request(job string, installation int64, owner, ownerType string) model.Prov
 func newTestWorker(t *testing.T, deps Dependencies) *ProvisionWorker {
 	t.Helper()
 	deps.Generator = fakeGenerator{}
+	if deps.RetryBackoff == 0 {
+		deps.RetryBackoff = time.Millisecond
+	}
 	return newWorker(nil, nil, deps)
 }
 

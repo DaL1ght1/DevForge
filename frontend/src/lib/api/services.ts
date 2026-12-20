@@ -49,6 +49,10 @@ export const servicesApi = {
     );
   },
 
+  retry(id: string): Promise<AppServiceResponse> {
+    return api.post<AppServiceResponse>(`/services/${id}/retry`);
+  },
+
   delete(id: string, permanent = false): Promise<void> {
     return api.delete<void>(
       `/services/${id}${permanent ? "?permanent=true" : ""}`,

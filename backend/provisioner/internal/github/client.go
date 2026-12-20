@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"math/rand/v2"
+	"net"
 	"net/http"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/google/go-github/v92/github"
@@ -21,6 +25,8 @@ const (
 	maxRateLimitRetries = 3
 	maxRateLimitWait    = time.Minute
 	defaultAbuseWait    = 30 * time.Second
+	maxTransientRetries = 3
+	transientBaseWait   = 500 * time.Millisecond
 )
 
 type Client struct {
@@ -86,7 +92,7 @@ func (c *Client) CreateRepository(ctx context.Context, owner, ownerType, name, d
 	return result, nil
 }
 func (c *Client) GetRepository(ctx context.Context, owner, name string) (*Repository, error) {
-	found, err := retryRateLimited(ctx, c, func() (*github.Repository, error) {
+	found, err := retryIdempotent(ctx, c, func() (*github.Repository, error) {
 		r, _, err := c.ghClient.Repositories.Get(ctx, owner, name)
 		return r, err
 	})
@@ -115,6 +121,42 @@ func retryRateLimited[T any](ctx context.Context, c *Client, call func() (T, err
 			return result, err
 		}
 	}
+}
+
+func retryIdempotent[T any](ctx context.Context, c *Client, call func() (T, error)) (T, error) {
+	for attempt := 0; ; attempt++ {
+		result, err := retryRateLimited(ctx, c, call)
+		if !isTransient(err) || attempt >= maxTransientRetries || ctx.Err() != nil {
+			return result, err
+		}
+		if sleepErr := c.sleep(ctx, backoff(attempt)); sleepErr != nil {
+			return result, err
+		}
+	}
+}
+
+func backoff(attempt int) time.Duration {
+	wait := transientBaseWait << attempt
+	return wait/2 + time.Duration(rand.Int64N(int64(wait)))
+}
+
+func isTransient(err error) bool {
+	if err == nil {
+		return false
+	}
+	var ghErr *github.ErrorResponse
+	if errors.As(err, &ghErr) {
+		if ghErr.Response == nil {
+			return false
+		}
+		switch ghErr.Response.StatusCode {
+		case http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			return true
+		}
+		return false
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)
 }
 
 func rateLimitWait(err error) (time.Duration, bool) {
@@ -171,7 +213,7 @@ func (c *Client) ArchiveRepositoryByID(ctx context.Context, id int64) error {
 	if repo.GetArchived() {
 		return nil
 	}
-	_, err = retryRateLimited(ctx, c, func() (*github.Repository, error) {
+	_, err = retryIdempotent(ctx, c, func() (*github.Repository, error) {
 		r, _, err := c.ghClient.Repositories.Edit(ctx, repo.GetOwner().GetLogin(), repo.GetName(), &github.Repository{Archived: new(true)})
 		return r, err
 	})
@@ -186,7 +228,7 @@ func (c *Client) DeleteRepositoryByID(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	_, err = retryRateLimited(ctx, c, func() (*github.Response, error) {
+	_, err = retryIdempotent(ctx, c, func() (*github.Response, error) {
 		return c.ghClient.Repositories.Delete(ctx, repo.GetOwner().GetLogin(), repo.GetName())
 	})
 	if err != nil {
@@ -196,7 +238,7 @@ func (c *Client) DeleteRepositoryByID(ctx context.Context, id int64) error {
 }
 
 func (c *Client) repositoryByID(ctx context.Context, id int64) (*github.Repository, error) {
-	repo, err := retryRateLimited(ctx, c, func() (*github.Repository, error) {
+	repo, err := retryIdempotent(ctx, c, func() (*github.Repository, error) {
 		r, _, err := c.ghClient.Repositories.GetByID(ctx, id)
 		return r, err
 	})

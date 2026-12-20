@@ -29,6 +29,7 @@ import com.example.devforge.exception.UserNotFoundException;
 import com.example.devforge.mapper.AppServiceMapper;
 import com.example.devforge.repository.AppServiceRepository;
 import com.example.devforge.repository.GithubInstallationRepository;
+import com.example.devforge.repository.OutboxEventRepository;
 import com.example.devforge.repository.ProvisioningJobRepository;
 import com.example.devforge.repository.TemplateVersionRepository;
 import com.example.devforge.repository.UserRepository;
@@ -45,6 +46,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.context.ApplicationEventPublisher;
+import tools.jackson.databind.json.JsonMapper;
 
 class AppServiceImplementationTest {
 
@@ -74,7 +76,9 @@ class AppServiceImplementationTest {
               new TemplateManifestCache(new TemplateManifestParser()),
               new TemplateSelectionResolver(),
               contextResolver),
-          mock(ServiceTeardown.class));
+          mock(ServiceTeardown.class),
+          mock(OutboxEventRepository.class),
+          JsonMapper.builder().build());
 
   private final UUID userKeycloakId = UUID.randomUUID();
   private final UUID templateVersionId = UUID.randomUUID();

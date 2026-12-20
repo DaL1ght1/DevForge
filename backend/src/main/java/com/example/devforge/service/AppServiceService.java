@@ -14,6 +14,8 @@ public interface AppServiceService {
 
   AppService getService(UUID id, UUID keycloakId, boolean admin);
 
+  AppService retryService(UUID userKeycloakId, UUID serviceId);
+
   DeleteOutcome deleteService(UUID userKeycloakId, UUID serviceId, boolean permanent);
 
   enum DeleteOutcome {
