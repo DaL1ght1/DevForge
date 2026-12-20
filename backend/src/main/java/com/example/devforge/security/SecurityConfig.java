@@ -1,10 +1,14 @@
 package com.example.devforge.security;
 
+import com.example.devforge.ratelimit.RateLimitFilter;
+import com.example.devforge.ratelimit.RateLimitProperties;
+import com.example.devforge.ratelimit.RateLimiter;
 import jakarta.servlet.http.Cookie;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -23,13 +27,19 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import tools.jackson.databind.json.JsonMapper;
 
 @Configuration
 @EnableMethodSecurity
+@EnableConfigurationProperties(RateLimitProperties.class)
 public class SecurityConfig {
 
   @Bean
-  SecurityFilterChain filterChain(HttpSecurity http) {
+  SecurityFilterChain filterChain(
+      HttpSecurity http,
+      RateLimiter rateLimiter,
+      RateLimitProperties rateLimitProperties,
+      JsonMapper jsonMapper) {
     http.csrf(AbstractHttpConfigurer::disable)
         .cors(Customizer.withDefaults())
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -69,7 +79,10 @@ public class SecurityConfig {
                 oauth2
                     .bearerTokenResolver(bearerTokenResolver())
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
-        .addFilterBefore(new CsrfHeaderFilter(), BearerTokenAuthenticationFilter.class);
+        .addFilterBefore(new CsrfHeaderFilter(), BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(
+            new RateLimitFilter(rateLimiter, rateLimitProperties, jsonMapper),
+            BearerTokenAuthenticationFilter.class);
     return http.build();
   }
 

@@ -76,6 +76,17 @@ devforge:
   ephemeral:
     # memory: single instance only; redis: shared by every backend instance
     store: ${EPHEMERAL_STORE:memory}
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    auth:
+      limit: ${RATE_LIMIT_AUTH:20}
+      window: 1m
+    create:
+      limit: ${RATE_LIMIT_CREATE:20}
+      window: 1h
+    preview:
+      limit: ${RATE_LIMIT_PREVIEW:60}
+      window: 1m
   admin:
     username: ${DEVFORGE_ADMIN_USERNAME}
     email: ${DEVFORGE_ADMIN_EMAIL}
