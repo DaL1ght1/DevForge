@@ -20,6 +20,8 @@ import { Page, PageHeader } from "@/components/layout/PageHeader";
 import { ProvisionLine } from "@/components/services/ProvisionLine";
 import { StatusMark } from "@/components/services/StatusMark";
 import { isInProgress, templateKey } from "@/lib/applicationStatus";
+import { LiveEvent, ProgressStage, useLiveEvents } from "@/lib/liveEvents";
+import { ApiClientError } from "@/lib/api/client";
 import { Badge } from "@/components/ui/Badge";
 import { Dialog } from "@/components/ui/Dialog";
 import { ErrorAlert } from "@/components/common/ErrorAlert";
@@ -66,20 +68,43 @@ export default function ServiceDetailPage() {
         setService(serviceResponse);
         setDeployments(deploymentPage.content || []);
       } catch (error) {
-        if (!quiet) console.error("Failed to load service details", error);
+        if (error instanceof ApiClientError && error.status === 404) {
+          setService((previous) => {
+            if (previous?.status === "DELETING") router.replace("/services");
+            return null;
+          });
+        } else if (!quiet) {
+          console.error("Failed to load service details", error);
+        }
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [serviceId],
+    [serviceId, router],
   );
 
   useEffect(() => {
     queueMicrotask(() => loadData(true));
   }, [loadData]);
 
-  const polling = !!service && isInProgress(service.status);
+  const inProgress = !!service && isInProgress(service.status);
+  const [stage, setStage] = useState<ProgressStage | null>(null);
+  const onLiveEvent = useCallback(
+    (event: LiveEvent) => {
+      if (event.stage === "UPDATED") {
+        void loadData(true);
+      } else if (event.stage) {
+        setStage(event.stage);
+      }
+    },
+    [loadData],
+  );
+  const { connected } = useLiveEvents(
+    inProgress ? `/services/${serviceId}/events` : null,
+    onLiveEvent,
+  );
+  const polling = inProgress && !connected;
   useEffect(() => {
     if (!polling) return;
     const timer = window.setInterval(() => {
@@ -173,9 +198,7 @@ export default function ServiceDetailPage() {
               title="Refresh"
             >
               <RefreshCw
-                className={
-                  refreshing || polling ? "size-4 animate-spin" : "size-4"
-                }
+                className={refreshing ? "size-4 animate-spin" : "size-4"}
               />
             </Button>
             {canRetry && (
@@ -221,8 +244,18 @@ export default function ServiceDetailPage() {
       >
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <StatusMark status={service.status} className="text-base" />
-          {polling && (
-            <span className="text-sm text-ink-3">Updates automatically</span>
+          {inProgress && (
+            <span className="flex items-center gap-2 text-sm text-ink-3">
+              <span
+                aria-hidden
+                className={
+                  connected
+                    ? "size-1.5 rounded-full bg-ok"
+                    : "size-1.5 rounded-full bg-ink-3"
+                }
+              />
+              {connected ? "Live" : "Checking every few seconds"}
+            </span>
           )}
         </div>
         {service.status === "DELETING" ? (
@@ -231,7 +264,10 @@ export default function ServiceDetailPage() {
             disappears from the list when that finishes.
           </p>
         ) : (
-          <ProvisionLine status={service.status} />
+          <ProvisionLine
+            status={service.status}
+            stage={inProgress ? stage : null}
+          />
         )}
         {service.failureReason && (
           <div className="mt-5 rounded-md border-l-4 border-l-bad bg-bad-wash px-4 py-3 text-sm">

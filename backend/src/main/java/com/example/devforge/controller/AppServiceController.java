@@ -4,6 +4,7 @@ import com.example.devforge.dto.AppServiceCreationDto;
 import com.example.devforge.dto.AppServiceResponse;
 import com.example.devforge.dto.PreviewFileResponse;
 import com.example.devforge.dto.ServicePreviewResponse;
+import com.example.devforge.live.LiveEventStreams;
 import com.example.devforge.mapper.AppServiceMapper;
 import com.example.devforge.service.AppServiceService;
 import com.example.devforge.service.ServicePreviewService;
@@ -12,11 +13,13 @@ import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @RestController
 @RequiredArgsConstructor
@@ -26,6 +29,7 @@ public class AppServiceController {
   private final AppServiceService appServiceService;
   private final AppServiceMapper appServiceMapper;
   private final ServicePreviewService previewService;
+  private final LiveEventStreams liveEvents;
 
   @GetMapping("/{id}")
   public AppServiceResponse getAppService(
@@ -33,6 +37,14 @@ public class AppServiceController {
     UUID keycloakId = UUID.fromString(Objects.requireNonNull(jwt.getSubject()));
     return appServiceMapper.toResponse(
         appServiceService.getService(id, keycloakId, isAdmin(authentication)));
+  }
+
+  @GetMapping(value = "/{id}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+  public SseEmitter serviceEvents(
+      @AuthenticationPrincipal Jwt jwt, Authentication authentication, @PathVariable UUID id) {
+    UUID keycloakId = UUID.fromString(Objects.requireNonNull(jwt.getSubject()));
+    UUID serviceId = appServiceService.getService(id, keycloakId, isAdmin(authentication)).getId();
+    return liveEvents.forService(serviceId);
   }
 
   @GetMapping

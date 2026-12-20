@@ -102,6 +102,7 @@ devforge:
       topics:
         requestTopic: ${REQUEST_TOPIC}-requestTopic
         responseTopic: ${RESPONSE_TOPIC}-responseTopic
+        progressTopic: ${REQUEST_TOPIC}-progressTopic
         partitions: ${KAFKA_PARTITIONS:12}
         replicas: 1
       group:

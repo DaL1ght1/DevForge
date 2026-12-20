@@ -580,6 +580,75 @@ class KafkaServiceImplementationIntegrationTest {
     }
   }
 
+  @Test
+  void progressEventsAdvanceTheJobStageButNeverMoveItBack() {
+    AppService service = saveService();
+    ProvisioningJob job = saveJob(service);
+
+    sendProgressUntil(job, "CREATING_REPOSITORY", 2);
+    sendProgress(job, "RENDERING");
+    sendProgressUntil(job, "PUSHING", 3);
+
+    ProvisioningJob persisted = provisioningJobRepository.findById(job.getId()).orElseThrow();
+    assertThat(persisted.getProgressStage()).isEqualTo("PUSHING");
+  }
+
+  @Test
+  void finishedJobIsAnnouncedOnTheProgressTopicAfterCommit() {
+    AppService service = saveService();
+    ProvisioningJob job = saveJob(service);
+
+    try (KafkaConsumer<String, String> consumer = topicConsumer(kafkaProperties.progressTopic())) {
+      send(completed(service, job, "https://github.com/example/live"));
+
+      List<String> updates = new ArrayList<>();
+      long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+      do {
+        for (ConsumerRecord<String, String> record : consumer.poll(Duration.ofMillis(200))) {
+          if (job.getId().toString().equals(record.key())) updates.add(record.value());
+        }
+      } while (updates.isEmpty() && System.nanoTime() < deadline);
+
+      assertThat(updates).hasSize(1);
+      assertThat(updates.getFirst())
+          .contains("\"stage\":\"UPDATED\"")
+          .contains(service.getId().toString());
+      assertThat(appServiceRepository.findById(service.getId()).orElseThrow().getStatus())
+          .isEqualTo(ServiceStatus.PUSHED);
+    }
+  }
+
+  private void sendProgress(ProvisioningJob job, String stage) {
+    Map<String, Object> producerConfig =
+        Map.of(
+            ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafkaContainer.getBootstrapServers(),
+            ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class,
+            ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+    String payload =
+        "{\"jobId\":\"%s\",\"serviceId\":\"%s\",\"stage\":\"%s\",\"at\":\"2026-12-20T10:00:00Z\"}"
+            .formatted(job.getId(), job.getService().getId(), stage);
+    try (KafkaProducer<String, String> producer = new KafkaProducer<>(producerConfig)) {
+      producer.send(
+          new ProducerRecord<>(kafkaProperties.progressTopic(), job.getId().toString(), payload));
+    }
+  }
+
+  private void sendProgressUntil(ProvisioningJob job, String stage, int rank) {
+    await()
+        .atMost(Duration.ofSeconds(30))
+        .pollInterval(Duration.ofSeconds(1))
+        .untilAsserted(
+            () -> {
+              sendProgress(job, stage);
+              assertThat(
+                      provisioningJobRepository
+                          .findById(job.getId())
+                          .orElseThrow()
+                          .getProgressRank())
+                  .isEqualTo((short) rank);
+            });
+  }
+
   private KafkaConsumer<String, String> requestConsumer() {
     return topicConsumer(kafkaProperties.requestTopic());
   }

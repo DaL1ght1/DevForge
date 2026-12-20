@@ -3,6 +3,7 @@ package com.example.devforge.security;
 import com.example.devforge.ratelimit.RateLimitFilter;
 import com.example.devforge.ratelimit.RateLimitProperties;
 import com.example.devforge.ratelimit.RateLimiter;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.Cookie;
 import java.util.Collection;
 import java.util.List;
@@ -45,7 +46,9 @@ public class SecurityConfig {
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
             auth ->
-                auth.requestMatchers(HttpMethod.OPTIONS, "/**")
+                auth.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR)
+                    .permitAll()
+                    .requestMatchers(HttpMethod.OPTIONS, "/**")
                     .permitAll()
                     .requestMatchers(
                         HttpMethod.POST,

@@ -56,6 +56,13 @@ public class ProvisioningJob {
   @Column(name = "started_at")
   private Instant startedAt;
 
+  @Column(name = "progress_stage", length = 30)
+  private String progressStage;
+
+  @Column(name = "progress_rank", nullable = false)
+  @Builder.Default
+  private short progressRank = 0;
+
   @Column(name = "completed_at")
   private Instant completedAt;
 }

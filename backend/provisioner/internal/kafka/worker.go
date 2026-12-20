@@ -80,17 +80,19 @@ type Options struct {
 	Brokers       []string
 	RequestTopic  string
 	ResponseTopic string
+	ProgressTopic string
 	GroupID       string
 	Concurrency   int
 	Partitions    int
 }
 
 type ProvisionWorker struct {
-	readers []*kafka.Reader
-	writer  messageWriter
-	dlq     messageWriter
-	deps    Dependencies
-	limiter *installationLimiter
+	readers  []*kafka.Reader
+	writer   messageWriter
+	dlq      messageWriter
+	progress messageWriter
+	deps     Dependencies
+	limiter  *installationLimiter
 }
 
 func InstallationClients(f *github.ClientFactory) ClientFactory {
@@ -116,7 +118,11 @@ func UserTokenClients(token string) (RepoClient, error) {
 }
 
 func NewProvisionWorker(opts Options, deps Dependencies) *ProvisionWorker {
-	ensureTopics(opts.Brokers, max(opts.Partitions, 1), opts.RequestTopic, opts.ResponseTopic, opts.RequestTopic+dlqSuffix)
+	topics := []string{opts.RequestTopic, opts.ResponseTopic, opts.RequestTopic + dlqSuffix}
+	if opts.ProgressTopic != "" {
+		topics = append(topics, opts.ProgressTopic)
+	}
+	ensureTopics(opts.Brokers, max(opts.Partitions, 1), topics...)
 
 	readers := make([]*kafka.Reader, max(opts.Concurrency, 1))
 	for i := range readers {
@@ -144,6 +150,21 @@ func NewProvisionWorker(opts Options, deps Dependencies) *ProvisionWorker {
 	}
 	w := newWorker(readers, writer, deps)
 	w.dlq = dlq
+	if opts.ProgressTopic != "" {
+		w.progress = &kafka.Writer{
+			Addr:         kafka.TCP(opts.Brokers...),
+			Topic:        opts.ProgressTopic,
+			Balancer:     &kafka.Hash{},
+			Async:        true,
+			BatchTimeout: 10 * time.Millisecond,
+			RequiredAcks: kafka.RequireOne,
+			Completion: func(_ []kafka.Message, err error) {
+				if err != nil {
+					log.Printf("[Kafka Worker] Progress event not delivered: %v", err)
+				}
+			},
+		}
+	}
 	return w
 }
 
@@ -333,6 +354,7 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 		return w.executeTeardown(ctx, req, resp)
 	}
 
+	w.reportProgress(ctx, req, model.StageRendering)
 	project, err := w.deps.Generator.Render(ctx, model.GenerationRequest{
 		ServiceName:     req.ServiceName,
 		TemplateName:    req.TemplateName,
@@ -356,6 +378,7 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 		return resp
 	}
 
+	w.reportProgress(ctx, req, model.StageCreatingRepository)
 	repo, reused, err := ensureRepository(ctx, client, req, claim.RepositoryID)
 	if errors.Is(err, github.ErrNotPermitted) && req.OwnerType == model.OwnerTypeUser && w.deps.UserTokens != nil {
 		log.Printf("[Kafka Worker] Installation token cannot create repos for user %q; using the owner's user token", req.OwnerLogin)
@@ -380,6 +403,7 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 		}
 	}
 
+	w.reportProgress(ctx, req, model.StagePushing)
 	if err := w.push(ctx, project, repo.CloneURL, tokens, reused); err != nil {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
@@ -520,6 +544,25 @@ func (w *ProvisionWorker) userTokenClient(ctx context.Context, jobID string) (Re
 	return client, git.StaticToken(token), nil
 }
 
+func (w *ProvisionWorker) reportProgress(ctx context.Context, req model.ProvisionRequest, stage string) {
+	if w.progress == nil {
+		return
+	}
+	value, err := json.Marshal(model.ProgressEvent{
+		JobID:         req.JobID,
+		ServiceID:     req.ServiceID,
+		ApplicationID: req.ApplicationID,
+		Stage:         stage,
+		At:            time.Now().UTC(),
+	})
+	if err != nil {
+		return
+	}
+	if err := w.progress.WriteMessages(ctx, kafka.Message{Key: []byte(req.JobID), Value: value}); err != nil {
+		log.Printf("[Kafka Worker] Progress event %s for job %s not sent: %v", stage, req.JobID, err)
+	}
+}
+
 func (w *ProvisionWorker) publishResponse(ctx context.Context, resp model.ProvisionResponse) error {
 	payload, err := json.Marshal(resp)
 	if err != nil {
@@ -554,6 +597,9 @@ func (w *ProvisionWorker) Close() {
 		_ = closer.Close()
 	}
 	if closer, ok := w.dlq.(interface{ Close() error }); ok {
+		_ = closer.Close()
+	}
+	if closer, ok := w.progress.(interface{ Close() error }); ok {
 		_ = closer.Close()
 	}
 }

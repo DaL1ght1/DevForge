@@ -20,6 +20,7 @@ type Config struct {
 	KafkaBrokers        []string
 	RequestTopic        string
 	ResponseTopic       string
+	ProgressTopic       string
 	KafkaGroupID        string
 	BackendInternalURL  string
 	InternalAPIToken    string
@@ -118,6 +119,8 @@ func Load() (*Config, error) {
 		respTopic += "-responseTopic"
 	}
 
+	progressTopic := strings.TrimSuffix(reqTopic, "-requestTopic") + "-progressTopic"
+
 	kafkaGroupID := getEnvOrDefault("GROUP_ID", "devforge-go-provisioner")
 
 	concurrency, err := positiveIntEnv("PROVISION_CONCURRENCY", 4)
@@ -149,6 +152,7 @@ func Load() (*Config, error) {
 		KafkaBrokers:        brokers,
 		RequestTopic:        reqTopic,
 		ResponseTopic:       respTopic,
+		ProgressTopic:       progressTopic,
 		KafkaGroupID:        kafkaGroupID,
 		BackendInternalURL:  getEnvOrDefault("BACKEND_INTERNAL_URL", "http://backend:8080/api/v1"),
 		InternalAPIToken:    os.Getenv("INTERNAL_API_TOKEN"),

@@ -57,6 +57,7 @@ func main() {
 		Brokers:       cfg.KafkaBrokers,
 		RequestTopic:  cfg.RequestTopic,
 		ResponseTopic: cfg.ResponseTopic,
+		ProgressTopic: cfg.ProgressTopic,
 		GroupID:       cfg.KafkaGroupID,
 		Concurrency:   cfg.Concurrency,
 		Partitions:    cfg.Partitions,

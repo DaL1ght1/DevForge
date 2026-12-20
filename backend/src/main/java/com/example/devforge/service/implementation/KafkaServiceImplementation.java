@@ -8,6 +8,7 @@ import com.example.devforge.entity.ProvisioningJob;
 import com.example.devforge.entity.ProvisioningStatus;
 import com.example.devforge.entity.ServiceStatus;
 import com.example.devforge.exception.ConflictException;
+import com.example.devforge.live.ServiceChanged;
 import com.example.devforge.repository.AppServiceRepository;
 import com.example.devforge.repository.ApplicationRepository;
 import com.example.devforge.repository.ProvisioningJobRepository;
@@ -21,6 +22,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
@@ -40,6 +42,7 @@ public class KafkaServiceImplementation implements KafkaService {
   private final ApplicationRepository applicationRepository;
   private final ProvisioningJobRepository provisioningJobRepository;
   private final ServiceTeardown serviceTeardown;
+  private final ApplicationEventPublisher events;
 
   @Override
   public void sendProvisionRequest(
@@ -101,6 +104,11 @@ public class KafkaServiceImplementation implements KafkaService {
       log.info("Ignoring duplicate response for finished job {}", job.getId());
       return;
     }
+    events.publishEvent(
+        new ServiceChanged(
+            job.getId(),
+            service.getId(),
+            job.getApplication() != null ? job.getApplication().getId() : null));
     if (job.getAction() != ProvisioningAction.PROVISION) {
       completeTeardown(service, job, response);
       return;

@@ -68,6 +68,9 @@ func TestLoadDoesNotDuplicateTopicSuffixes(t *testing.T) {
 	if cfg.RequestTopic != "requests-requestTopic" || cfg.ResponseTopic != "responses-responseTopic" {
 		t.Fatalf("topic suffix was duplicated: %+v", cfg)
 	}
+	if cfg.ProgressTopic != "requests-progressTopic" {
+		t.Fatalf("progress topic = %q, want requests-progressTopic", cfg.ProgressTopic)
+	}
 }
 
 func TestLoadReadsEnvironmentFromNearestWorkingDirectory(t *testing.T) {

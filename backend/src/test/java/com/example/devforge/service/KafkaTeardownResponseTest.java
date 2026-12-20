@@ -11,6 +11,7 @@ import com.example.devforge.entity.ProvisioningJob;
 import com.example.devforge.entity.ProvisioningStatus;
 import com.example.devforge.entity.ServiceStatus;
 import com.example.devforge.exception.ConflictException;
+import com.example.devforge.live.ServiceChanged;
 import com.example.devforge.repository.AppServiceRepository;
 import com.example.devforge.repository.ApplicationRepository;
 import com.example.devforge.repository.ProvisioningJobRepository;
@@ -20,6 +21,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.kafka.core.KafkaTemplate;
 
 class KafkaTeardownResponseTest {
@@ -27,11 +29,17 @@ class KafkaTeardownResponseTest {
   private final AppServiceRepository services = mock(AppServiceRepository.class);
   private final ProvisioningJobRepository jobs = mock(ProvisioningJobRepository.class);
   private final ServiceTeardown teardown = mock(ServiceTeardown.class);
+  private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
 
   @SuppressWarnings("unchecked")
   private final KafkaServiceImplementation listener =
       new KafkaServiceImplementation(
-          mock(KafkaTemplate.class), services, mock(ApplicationRepository.class), jobs, teardown);
+          mock(KafkaTemplate.class),
+          services,
+          mock(ApplicationRepository.class),
+          jobs,
+          teardown,
+          events);
 
   private final UUID serviceId = UUID.randomUUID();
   private final UUID jobId = UUID.randomUUID();
@@ -62,6 +70,16 @@ class KafkaTeardownResponseTest {
         42L,
         status,
         error);
+  }
+
+  @Test
+  void everyHandledResponseAnnouncesTheChange() {
+    job.setAction(ProvisioningAction.ARCHIVE);
+    service.setStatus(ServiceStatus.DELETING);
+
+    listener.listenProvisionResponse(response("COMPLETED", null));
+
+    verify(events).publishEvent(new ServiceChanged(jobId, serviceId, null));
   }
 
   @Test

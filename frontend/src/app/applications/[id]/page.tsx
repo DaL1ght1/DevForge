@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, ExternalLink, Loader2 } from "lucide-react";
 import { ErrorAlert } from "@/components/common/ErrorAlert";
 import { buttonClasses } from "@/components/ui/Button";
@@ -11,6 +11,7 @@ import { ProvisionLine } from "@/components/services/ProvisionLine";
 import { StatusMark } from "@/components/services/StatusMark";
 import { applicationsApi } from "@/lib/api/applications";
 import { isInProgress } from "@/lib/applicationStatus";
+import { LiveEvent, ProgressStage, useLiveEvents } from "@/lib/liveEvents";
 import type { ApplicationResponse } from "@/types/api";
 
 const POLL_MS = 3000;
@@ -23,33 +24,45 @@ export default function ApplicationDetailPage() {
     error: string | null;
   } | null>(null);
 
+  const [tick, setTick] = useState(0);
+  const [stage, setStage] = useState<ProgressStage | null>(null);
+
   useEffect(() => {
     let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const load = () => {
-      applicationsApi
-        .getById(id)
-        .then((app) => {
-          if (!active) return;
-          setState({ id, app, error: null });
-          if (isInProgress(app.status)) timer = setTimeout(load, POLL_MS);
-        })
-        .catch((err: unknown) => {
-          if (!active) return;
-          setState({
-            id,
-            app: null,
-            error:
-              err instanceof Error ? err.message : "Failed to load application",
-          });
+    applicationsApi
+      .getById(id)
+      .then((app) => {
+        if (active) setState({ id, app, error: null });
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setState({
+          id,
+          app: null,
+          error:
+            err instanceof Error ? err.message : "Failed to load application",
         });
-    };
-    load();
+      });
     return () => {
       active = false;
-      clearTimeout(timer);
     };
-  }, [id]);
+  }, [id, tick]);
+
+  const inProgress = !!state?.app && isInProgress(state.app.status);
+  const onLiveEvent = useCallback((event: LiveEvent) => {
+    if (event.stage === "UPDATED") setTick((t) => t + 1);
+    else if (event.stage) setStage(event.stage);
+  }, []);
+  const { connected } = useLiveEvents(
+    inProgress ? `/applications/${id}/events` : null,
+    onLiveEvent,
+  );
+
+  useEffect(() => {
+    if (!inProgress || connected) return;
+    const timer = window.setInterval(() => setTick((t) => t + 1), POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [inProgress, connected]);
 
   const current = state?.id === id ? state : null;
   const app = current?.app ?? null;
@@ -101,7 +114,10 @@ export default function ApplicationDetailPage() {
             className="mb-8 rounded-lg border border-line bg-panel p-5 sm:p-6"
           >
             <StatusMark status={app.status} className="mb-5 text-base" />
-            <ProvisionLine status={app.status} />
+            <ProvisionLine
+              status={app.status}
+              stage={inProgress ? stage : null}
+            />
             {app.failureReason && (
               <div className="mt-5 rounded-md border-l-4 border-l-bad bg-bad-wash px-4 py-3 text-sm">
                 <p className="font-semibold text-ink">What went wrong</p>

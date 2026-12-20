@@ -4,6 +4,7 @@ import com.example.devforge.dto.ApplicationCreationDto;
 import com.example.devforge.dto.ApplicationResponse;
 import com.example.devforge.dto.PreviewFileResponse;
 import com.example.devforge.dto.ServicePreviewResponse;
+import com.example.devforge.live.LiveEventStreams;
 import com.example.devforge.service.ApplicationService;
 import com.example.devforge.service.ServicePreviewService;
 import jakarta.validation.Valid;
@@ -12,10 +13,12 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @RestController
 @RequiredArgsConstructor
@@ -24,6 +27,7 @@ public class ApplicationController {
 
   private final ApplicationService applicationService;
   private final ServicePreviewService previewService;
+  private final LiveEventStreams liveEvents;
 
   @PostMapping
   @ResponseStatus(HttpStatus.ACCEPTED)
@@ -59,6 +63,14 @@ public class ApplicationController {
   public ApplicationResponse getApplication(
       @AuthenticationPrincipal Jwt jwt, Authentication authentication, @PathVariable UUID id) {
     return applicationService.getApplication(id, keycloakId(jwt), isAdmin(authentication));
+  }
+
+  @GetMapping(value = "/{id}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+  public SseEmitter applicationEvents(
+      @AuthenticationPrincipal Jwt jwt, Authentication authentication, @PathVariable UUID id) {
+    UUID applicationId =
+        applicationService.getApplication(id, keycloakId(jwt), isAdmin(authentication)).id();
+    return liveEvents.forApplication(applicationId);
   }
 
   private static UUID keycloakId(Jwt jwt) {

@@ -1,5 +1,7 @@
 package model
 
+import "time"
+
 const ContractVersion = 5
 const MinContractVersion = 2
 
@@ -55,6 +57,20 @@ type ProvisionResponse struct {
 	RepositoryID  int64  `json:"repositoryId,omitempty"`
 	Status        string `json:"status"`
 	ErrorMessage  string `json:"errorMessage,omitempty"`
+}
+
+const (
+	StageRendering          = "RENDERING"
+	StageCreatingRepository = "CREATING_REPOSITORY"
+	StagePushing            = "PUSHING"
+)
+
+type ProgressEvent struct {
+	JobID         string    `json:"jobId"`
+	ServiceID     string    `json:"serviceId,omitempty"`
+	ApplicationID string    `json:"applicationId,omitempty"`
+	Stage         string    `json:"stage"`
+	At            time.Time `json:"at"`
 }
 
 type GenerationRequest struct {

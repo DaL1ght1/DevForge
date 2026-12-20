@@ -1,59 +1,73 @@
 import { cn } from "@/lib/utils";
+import type { ProgressStage } from "@/lib/liveEvents";
 
-const STAGES = ["Requested", "Generating", "On GitHub"];
+const STAGES = [
+  "Requested",
+  "Rendering files",
+  "Creating repository",
+  "Pushing",
+  "On GitHub",
+];
 
-function progress(status: string): {
-  reached: number;
-  working: boolean;
-  failed: boolean;
-} {
+const STAGE_INDEX: Record<ProgressStage, number> = {
+  RENDERING: 1,
+  CREATING_REPOSITORY: 2,
+  PUSHING: 3,
+};
+
+function progress(
+  status: string,
+  stage?: ProgressStage | null,
+): { reached: number; working: boolean; failed: boolean } {
+  const known = stage ? STAGE_INDEX[stage] : undefined;
   switch (status) {
     case "PENDING":
-      return { reached: 0, working: true, failed: false };
+      return { reached: known ?? 0, working: true, failed: false };
     case "CREATING":
-      return { reached: 1, working: true, failed: false };
-    case "PUSHED":
-    case "DEPLOYED":
-      return { reached: 2, working: false, failed: false };
+      return { reached: known ?? 1, working: true, failed: false };
     case "FAILED":
-      return { reached: 1, working: false, failed: true };
+      return { reached: known ?? 1, working: false, failed: true };
     default:
-      return { reached: 2, working: false, failed: false };
+      return { reached: STAGES.length - 1, working: false, failed: false };
   }
 }
 
 export function ProvisionLine({
   status,
+  stage,
   className,
 }: {
   status: string;
+  stage?: ProgressStage | null;
   className?: string;
 }) {
-  const { reached, working, failed } = progress(status);
-  const removing = status === "DELETING";
+  const { reached, working, failed } = progress(status, stage);
+  const last = STAGES.length - 1;
 
   return (
     <ol
       aria-label="Provisioning progress"
-      className={cn("grid grid-cols-3", className)}
+      className={cn("grid grid-cols-5 gap-x-1", className)}
     >
       {STAGES.map((label, i) => {
         const done = i < reached || (i === reached && !working && !failed);
         const current = i === reached && (working || failed);
-        const segmentDone = i < reached;
-        const segmentActive = i === reached && working && i < STAGES.length - 1;
         return (
           <li
             key={label}
             aria-current={current ? "step" : undefined}
             className="relative pt-7"
           >
-            {i < STAGES.length - 1 && (
+            {i < last && (
               <span
                 aria-hidden
                 className={cn(
                   "absolute left-3 right-0 top-[9px] h-[2px]",
-                  segmentDone ? "bg-ok" : segmentActive ? "tracing" : "bg-line",
+                  i < reached
+                    ? "bg-ok"
+                    : i === reached && working
+                      ? "tracing"
+                      : "bg-line",
                 )}
               />
             )}
@@ -65,7 +79,6 @@ export function ProvisionLine({
                 current && working && "border-signal",
                 current && failed && "border-bad bg-bad",
                 !done && !current && "border-line-strong",
-                removing && "border-line-strong bg-canvas",
               )}
             >
               {current && working && (
@@ -74,7 +87,7 @@ export function ProvisionLine({
             </span>
             <span
               className={cn(
-                "block text-sm",
+                "block pr-2 text-sm leading-snug",
                 done && "font-medium text-ink",
                 current && working && "font-semibold text-signal-text",
                 current && failed && "font-semibold text-bad",

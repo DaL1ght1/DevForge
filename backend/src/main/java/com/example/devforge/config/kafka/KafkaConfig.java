@@ -46,6 +46,14 @@ public class KafkaConfig {
   }
 
   @Bean
+  public NewTopic provisionProgressTopic() {
+    return TopicBuilder.name(props.progressTopic())
+        .partitions(props.partitions())
+        .replicas(props.replicas())
+        .build();
+  }
+
+  @Bean
   public NewTopic provisionRequestDeadLetterTopic() {
     return TopicBuilder.name(props.requestTopic() + DLQ_SUFFIX)
         .partitions(1)
