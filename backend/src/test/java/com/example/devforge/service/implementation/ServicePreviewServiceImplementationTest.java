@@ -20,6 +20,7 @@ import com.example.devforge.dto.ApplicationCreationDto;
 import com.example.devforge.dto.ServicePreviewResponse;
 import com.example.devforge.entity.AppTemplate;
 import com.example.devforge.entity.TemplateVersion;
+import com.example.devforge.ephemeral.MemoryEphemeralStore;
 import com.example.devforge.exception.InvalidTemplateSelectionException;
 import com.example.devforge.exception.PreviewUnavailableException;
 import com.example.devforge.exception.ResourceNotFoundException;
@@ -71,14 +72,19 @@ class ServicePreviewServiceImplementationTest {
           new TemplateManifestCache(new TemplateManifestParser()),
           new TemplateSelectionResolver(),
           new TemplateContextResolver());
-  private final ServicePreviewServiceImplementation service =
-      new ServicePreviewServiceImplementation(
-          serviceBlueprints,
-          new ApplicationBlueprintResolver(serviceBlueprints),
-          provisioner,
-          JsonMapper.builder().build(),
-          props,
-          clock);
+  private final MemoryEphemeralStore shared = new MemoryEphemeralStore(clock);
+  private final ServicePreviewServiceImplementation service = newInstance();
+
+  private ServicePreviewServiceImplementation newInstance() {
+    return new ServicePreviewServiceImplementation(
+        serviceBlueprints,
+        new ApplicationBlueprintResolver(serviceBlueprints),
+        provisioner,
+        JsonMapper.builder().build(),
+        props,
+        shared,
+        clock);
+  }
 
   private final UUID versionId = UUID.randomUUID();
   private final UUID alice = UUID.randomUUID();
@@ -118,6 +124,21 @@ class ServicePreviewServiceImplementationTest {
     assertThat(sent.getValue().templateName()).isEqualTo("spring");
     assertThat(sent.getValue().features()).containsEntry("database", List.of("postgresql"));
     assertThat(sent.getValue().packageName()).isEqualTo("com.devforge.orders");
+  }
+
+  @Test
+  void anotherInstanceServesFilesByRerenderingTheSharedRequest() {
+    String previewId = service.preview(alice, dto).previewId();
+    ServicePreviewServiceImplementation otherInstance = newInstance();
+
+    assertThat(otherInstance.file(alice, previewId, "pom.xml").content()).isEqualTo("<project/>");
+    assertThatThrownBy(() -> otherInstance.file(bob, previewId, "pom.xml"))
+        .isInstanceOf(ResourceNotFoundException.class);
+    verify(provisioner, times(2)).render(any());
+
+    clock.advance(Duration.ofMinutes(11));
+    assertThatThrownBy(() -> newInstance().file(alice, previewId, "pom.xml"))
+        .isInstanceOf(ResourceNotFoundException.class);
   }
 
   @Test

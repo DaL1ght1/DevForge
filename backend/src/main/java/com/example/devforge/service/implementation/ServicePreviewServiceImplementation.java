@@ -12,6 +12,7 @@ import com.example.devforge.dto.ApplicationCreationDto;
 import com.example.devforge.dto.PreviewFileResponse;
 import com.example.devforge.dto.ServicePreviewResponse;
 import com.example.devforge.dto.ServicePreviewResponse.PreviewFileEntry;
+import com.example.devforge.ephemeral.EphemeralStore;
 import com.example.devforge.exception.PreviewUnavailableException;
 import com.example.devforge.exception.ResourceNotFoundException;
 import com.example.devforge.preview.ExpiringCache;
@@ -21,6 +22,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -38,6 +40,14 @@ public class ServicePreviewServiceImplementation implements ServicePreviewServic
       String templateVersion,
       ProvisionerClient.RenderResponse rendered) {}
 
+  record SharedPreview(
+      UUID owner,
+      String templateName,
+      String templateVersion,
+      ProvisionerClient.RenderRequest request) {}
+
+  private static final String SHARED_PREFIX = "preview:";
+
   private final ServiceBlueprintResolver blueprints;
   private final ApplicationBlueprintResolver applicationBlueprints;
   private final ProvisionerPreviewClient provisioner;
@@ -45,6 +55,7 @@ public class ServicePreviewServiceImplementation implements ServicePreviewServic
   private final PreviewProperties props;
   private final ExpiringCache<String, CachedPreview> cache;
   private final Semaphore renderSlots;
+  private final EphemeralStore shared;
 
   @Autowired
   public ServicePreviewServiceImplementation(
@@ -52,8 +63,16 @@ public class ServicePreviewServiceImplementation implements ServicePreviewServic
       ApplicationBlueprintResolver applicationBlueprints,
       ProvisionerPreviewClient provisioner,
       JsonMapper jsonMapper,
-      PreviewProperties props) {
-    this(blueprints, applicationBlueprints, provisioner, jsonMapper, props, Clock.systemUTC());
+      PreviewProperties props,
+      EphemeralStore shared) {
+    this(
+        blueprints,
+        applicationBlueprints,
+        provisioner,
+        jsonMapper,
+        props,
+        shared,
+        Clock.systemUTC());
   }
 
   ServicePreviewServiceImplementation(
@@ -62,7 +81,9 @@ public class ServicePreviewServiceImplementation implements ServicePreviewServic
       ProvisionerPreviewClient provisioner,
       JsonMapper jsonMapper,
       PreviewProperties props,
+      EphemeralStore shared,
       Clock clock) {
+    this.shared = shared;
     this.blueprints = blueprints;
     this.applicationBlueprints = applicationBlueprints;
     this.provisioner = provisioner;
@@ -104,15 +125,38 @@ public class ServicePreviewServiceImplementation implements ServicePreviewServic
     if (preview == null) {
       preview = new CachedPreview(keycloakId, templateName, templateVersion, render(request));
       cache.put(previewId, preview);
+      shared.put(
+          SHARED_PREFIX + previewId,
+          jsonMapper.writeValueAsString(
+              new SharedPreview(keycloakId, templateName, templateVersion, request)),
+          props.ttl());
     }
     return toResponse(previewId, preview);
+  }
+
+  private Optional<CachedPreview> renderedOnAnyInstance(String previewId) {
+    Optional<CachedPreview> local = cache.get(previewId);
+    if (local.isPresent()) return local;
+    return shared
+        .get(SHARED_PREFIX + previewId)
+        .map(json -> jsonMapper.readValue(json, SharedPreview.class))
+        .map(
+            meta -> {
+              CachedPreview rendered =
+                  new CachedPreview(
+                      meta.owner(),
+                      meta.templateName(),
+                      meta.templateVersion(),
+                      render(meta.request()));
+              cache.put(previewId, rendered);
+              return rendered;
+            });
   }
 
   @Override
   public PreviewFileResponse file(UUID keycloakId, String previewId, String path) {
     CachedPreview preview =
-        cache
-            .get(previewId)
+        renderedOnAnyInstance(previewId)
             .filter(p -> p.owner().equals(keycloakId))
             .orElseThrow(() -> new ResourceNotFoundException("Preview expired, generate it again"));
     return preview.rendered().files().stream()

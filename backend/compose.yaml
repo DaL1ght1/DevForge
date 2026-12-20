@@ -86,6 +86,19 @@ services:
     networks:
       - devForge
 
+  redis:
+    image: redis:8-alpine
+    command: ['redis-server', '--save', '', '--appendonly', 'no', '--maxmemory', '256mb', '--maxmemory-policy', 'volatile-ttl']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports:
+      - '6379:6379'
+    networks:
+      - devForge
+
   backend:
     build:
       context: .
@@ -98,7 +111,12 @@ services:
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       DEVFORGE_TEMPLATES_ROOT: /app/templates
+      EPHEMERAL_STORE: redis
+      REDIS_HOST: redis
+      REDIS_HEALTH_ENABLED: 'true'
     depends_on:
+      redis:
+        condition: service_healthy
       postgres:
         condition: service_started
       keycloak:

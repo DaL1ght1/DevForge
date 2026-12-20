@@ -18,6 +18,7 @@ import com.example.devforge.entity.Workspace;
 import com.example.devforge.entity.WorkspaceMember;
 import com.example.devforge.entity.WorkspaceRole;
 import com.example.devforge.entity.WorkspaceType;
+import com.example.devforge.ephemeral.MemoryEphemeralStore;
 import com.example.devforge.exception.ConflictException;
 import com.example.devforge.exception.UnauthorizedAccessException;
 import com.example.devforge.mapper.GithubInstallationMapper;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
 
 class GithubConnectionServiceImplementationTest {
 
@@ -42,7 +44,8 @@ class GithubConnectionServiceImplementationTest {
 
   private final GithubApiClient githubApiClient = mock(GithubApiClient.class);
   private final GithubUserTokens userTokens = mock(GithubUserTokens.class);
-  private final GithubLinkStateStore stateStore = new GithubLinkStateStore();
+  private final GithubLinkStateStore stateStore =
+      new GithubLinkStateStore(new MemoryEphemeralStore(), JsonMapper.builder().build());
   private final GithubAccountRepository accountRepository = mock(GithubAccountRepository.class);
   private final GithubInstallationRepository installationRepository =
       mock(GithubInstallationRepository.class);
