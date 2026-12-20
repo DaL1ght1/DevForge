@@ -34,7 +34,7 @@ export function TemplateOptionsForm({
 }: TemplateOptionsFormProps) {
   if (options.variables.length === 0 && options.features.length === 0) {
     return (
-      <p className="text-xs text-zinc-500">
+      <p className="text-sm text-ink-3">
         This template has no configurable options.
       </p>
     );
@@ -106,10 +106,10 @@ function FeatureGroupField({
 
   return (
     <fieldset className="space-y-2">
-      <legend className="text-xs font-medium text-zinc-300 mb-2">
+      <legend className="text-sm font-medium text-ink mb-2">
         {group.label}
-        {group.required && <span className="text-red-400 ml-1">*</span>}
-        <span className="ml-2 text-[11px] font-normal text-zinc-500">
+        {group.required && <span className="text-bad ml-1">*</span>}
+        <span className="ml-2 text-xs font-normal text-ink-3">
           {isChoice ? "Pick one" : "Pick any"}
         </span>
       </legend>
@@ -172,26 +172,26 @@ function OptionCard({
       title={blocked ?? undefined}
       onClick={onSelect}
       className={cn(
-        "flex items-start gap-3 text-left p-3 rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500",
+        "flex items-start gap-3 text-left p-3 rounded-lg border transition-colors ",
         selected
-          ? "border-sky-500 bg-sky-950/20"
-          : "border-zinc-800 bg-zinc-900/60 hover:border-zinc-700",
-        blocked && "opacity-40 cursor-not-allowed hover:border-zinc-800",
+          ? "border-cyan bg-cyan-wash"
+          : "border-line bg-panel hover:border-line-strong",
+        blocked && "opacity-40 cursor-not-allowed hover:border-line",
       )}
     >
       <span
         className={cn(
           "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center border",
           radio ? "rounded-full" : "rounded",
-          selected ? "border-sky-500 bg-sky-500" : "border-zinc-600",
+          selected ? "border-cyan bg-signal" : "border-line-strong",
         )}
       >
-        {selected && <Check className="h-3 w-3 text-zinc-950 stroke-3" />}
+        {selected && <Check className="h-3 w-3 text-signal-ink stroke-3" />}
       </span>
       <span className="min-w-0">
-        <span className="block text-sm font-medium text-zinc-100">{label}</span>
+        <span className="block text-sm font-medium text-ink">{label}</span>
         {(blocked || description) && (
-          <span className="block text-[11px] text-zinc-500 mt-0.5">
+          <span className="block text-xs text-ink-3 mt-0.5">
             {blocked ?? description}
           </span>
         )}

@@ -3,27 +3,12 @@
 import Link from "next/link";
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Eye,
-  EyeOff,
-  KeyRound,
-  Loader2,
-  Mail,
-  Terminal,
-  User,
-  UserPlus,
-} from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { authApi } from "@/lib/api/auth";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/ui/Card";
+import { AuthFrame } from "@/components/auth/AuthFrame";
 import { ErrorAlert } from "@/components/common/ErrorAlert";
 
 const KEY = "devforge_signup_token";
@@ -98,112 +83,78 @@ export default function CompleteSignupPage() {
 
   if (!ready) {
     return (
-      <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-sky-400" />
+      <div className="grid min-h-screen place-items-center">
+        <Loader2
+          className="size-8 animate-spin text-cyan"
+          aria-label="Loading"
+        />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-zinc-950 flex flex-col justify-center px-4 py-12 text-zinc-100">
-      <div className="mx-auto w-full max-w-lg">
-        <div className="flex items-center justify-center gap-2.5 mb-6">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-sky-400">
-            <Terminal className="h-4 w-4" />
-          </div>
-          <span className="font-mono text-sm font-bold tracking-wider">
-            DEVFORGE IDP
-          </span>
+    <AuthFrame
+      title="Finish signing up"
+      intro="Choose a username and password for your DevForge account."
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <ErrorAlert error={error} />
+        <Input label="Email" id="email" value={form.email} readOnly disabled />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input
+            label="First name"
+            id="firstName"
+            autoComplete="given-name"
+            value={form.firstName}
+            onChange={(e) => onChange("firstName", e.target.value)}
+            required
+          />
+          <Input
+            label="Last name"
+            id="lastName"
+            autoComplete="family-name"
+            value={form.lastName}
+            onChange={(e) => onChange("lastName", e.target.value)}
+            required
+          />
         </div>
-        <Card className="border-zinc-800 bg-zinc-900/80 shadow-lg">
-          <CardHeader className="space-y-1 text-center pb-4">
-            <CardTitle className="text-xl font-bold">
-              Complete your sign up
-            </CardTitle>
-            <CardDescription className="text-xs text-zinc-400">
-              Choose a username and password to finish creating your account
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-2">
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <ErrorAlert error={error} />
-              <Input
-                label="Email"
-                id="email"
-                value={form.email}
-                leftIcon={<Mail className="h-4 w-4" />}
-                readOnly
-                disabled
-              />
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Input
-                  label="First Name"
-                  id="firstName"
-                  value={form.firstName}
-                  onChange={(e) => onChange("firstName", e.target.value)}
-                  required
-                />
-                <Input
-                  label="Last Name"
-                  id="lastName"
-                  value={form.lastName}
-                  onChange={(e) => onChange("lastName", e.target.value)}
-                  required
-                />
-              </div>
-              <Input
-                label="Username"
-                id="username"
-                value={form.username}
-                onChange={(e) => onChange("username", e.target.value)}
-                leftIcon={<User className="h-4 w-4" />}
-                required
-              />
-              <Input
-                label="Password"
-                id="password"
-                type={showPassword ? "text" : "password"}
-                value={form.password}
-                onChange={(e) => onChange("password", e.target.value)}
-                autoComplete="new-password"
-                placeholder="At least 8 characters"
-                leftIcon={<KeyRound className="h-4 w-4" />}
-                rightIcon={
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="text-zinc-400 hover:text-zinc-200"
-                    aria-label={
-                      showPassword ? "Hide password" : "Show password"
-                    }
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
-                }
-                required
-              />
-              <Button
-                type="submit"
-                variant="primary"
-                isLoading={loading}
-                className="w-full mt-2 bg-sky-600 hover:bg-sky-500 text-white"
-              >
-                <UserPlus className="h-4 w-4 mr-2" /> Finish sign up
-              </Button>
-              <div className="text-center text-xs text-zinc-500 pt-3 border-t border-zinc-800/80">
-                <Link href="/login" className="text-sky-400 hover:text-sky-300">
-                  Cancel and go back
-                </Link>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
+        <Input
+          label="Username"
+          id="username"
+          autoComplete="username"
+          value={form.username}
+          onChange={(e) => onChange("username", e.target.value)}
+          required
+        />
+        <Input
+          label="Password"
+          id="password"
+          type={showPassword ? "text" : "password"}
+          value={form.password}
+          onChange={(e) => onChange("password", e.target.value)}
+          autoComplete="new-password"
+          hint="At least 8 characters"
+          required
+        />
+        <label className="flex items-center gap-2 text-sm text-ink-2">
+          <input
+            type="checkbox"
+            checked={showPassword}
+            onChange={(e) => setShowPassword(e.target.checked)}
+            className="size-4 accent-cyan"
+          />
+          Show password
+        </label>
+        <Button type="submit" size="lg" isLoading={loading} className="w-full">
+          Finish signing up
+        </Button>
+        <Link
+          href="/login"
+          className="block text-center text-sm text-ink-2 hover:text-ink"
+        >
+          Cancel
+        </Link>
+      </form>
+    </AuthFrame>
   );
 }

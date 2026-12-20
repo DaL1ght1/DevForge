@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Page, PageHeader } from "@/components/layout/PageHeader";
 import {
   useParams,
   usePathname,
@@ -8,10 +9,9 @@ import {
   useSearchParams,
 } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { ArrowLeft, Building2, UserRound } from "lucide-react";
-import { Navbar } from "@/components/layout/Navbar";
+import { ArrowLeft } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { ErrorAlert } from "@/components/common/ErrorAlert";
 import { GithubConnectionCard } from "@/components/workspace/GithubConnectionCard";
 import { MembersCard } from "@/components/workspace/MembersCard";
@@ -72,8 +72,8 @@ function WorkspaceDetail() {
 
   if (error) {
     return (
-      <main className="flex-1 px-4 py-8 sm:px-6">
-        <div className="mx-auto max-w-3xl space-y-4">
+      <Page className="max-w-3xl">
+        <div className="space-y-4">
           <ErrorAlert error={error} />
           <Link href="/workspaces">
             <Button variant="outline" size="sm">
@@ -81,58 +81,50 @@ function WorkspaceDetail() {
             </Button>
           </Link>
         </div>
-      </main>
+      </Page>
     );
   }
 
   if (!workspace) {
     return (
-      <main className="flex-1 px-4 py-8 sm:px-6">
-        <p className="mx-auto max-w-3xl text-xs text-zinc-500">
-          Loading workspace…
+      <Page className="max-w-3xl">
+        <p role="status" className="text-sm text-ink-3">
+          Loading workspace
         </p>
-      </main>
+      </Page>
     );
   }
 
   return (
-    <main className="flex-1 px-4 py-8 sm:px-6">
-      <div className="mx-auto max-w-3xl space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-zinc-800/80">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-mono text-zinc-400 mb-1">
-              <Link
-                href="/workspaces"
-                className="hover:text-zinc-200 transition-colors"
-              >
-                Workspaces
-              </Link>
-              <span>/</span>
-              <span className="text-sky-400">{workspace.slug}</span>
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-zinc-100 flex items-center gap-2">
-              {workspace.type === "PERSONAL" ? (
-                <UserRound className="h-5 w-5 text-zinc-500" />
-              ) : (
-                <Building2 className="h-5 w-5 text-zinc-500" />
-              )}
-              {workspace.name}
-            </h1>
-            <div className="mt-2 flex items-center gap-2">
-              <Badge variant="outline" size="sm">
-                {workspace.type === "PERSONAL" ? "PERSONAL" : "ORGANIZATION"}
-              </Badge>
+    <Page className="max-w-3xl">
+      <div className="space-y-6">
+        <PageHeader
+          className="mb-2"
+          back={
+            <Link
+              href="/workspaces"
+              className="inline-flex items-center gap-1.5 text-sm text-ink-2 hover:text-ink"
+            >
+              <ArrowLeft className="size-4" /> Workspaces
+            </Link>
+          }
+          title={workspace.name}
+          description={
+            <span className="flex flex-wrap items-center gap-2">
+              {workspace.type === "PERSONAL"
+                ? "Personal workspace"
+                : "Organization workspace"}
               <Badge variant="info" size="sm">
-                YOU: {workspace.role}
+                You are {workspace.role.toLowerCase()}
               </Badge>
-            </div>
-          </div>
-          <Link href="/services">
-            <Button variant="outline" size="sm">
+            </span>
+          }
+          actions={
+            <Link href="/services" className={buttonClasses("outline")}>
               View services
-            </Button>
-          </Link>
-        </div>
+            </Link>
+          }
+        />
 
         <GithubConnectionCard
           workspace={workspace}
@@ -140,17 +132,14 @@ function WorkspaceDetail() {
         />
         <MembersCard workspace={workspace} onLeft={() => void handleLeft()} />
       </div>
-    </main>
+    </Page>
   );
 }
 
 export default function WorkspacePage() {
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
-      <Navbar />
-      <Suspense fallback={null}>
-        <WorkspaceDetail />
-      </Suspense>
-    </div>
+    <Suspense fallback={null}>
+      <WorkspaceDetail />
+    </Suspense>
   );
 }

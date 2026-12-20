@@ -8,6 +8,37 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   isLoading?: boolean;
 }
 
+const variants = {
+  primary:
+    "bg-signal text-signal-ink font-semibold hover:bg-signal-strong active:translate-y-px shadow-[inset_0_-2px_0_rgb(0_0_0/0.18)]",
+  secondary:
+    "bg-raised text-ink border border-line hover:border-line-strong hover:bg-panel",
+  outline:
+    "bg-transparent text-ink border border-line hover:border-line-strong hover:bg-raised",
+  ghost: "bg-transparent text-ink-2 hover:text-ink hover:bg-raised",
+  danger:
+    "bg-transparent text-bad border border-bad/50 hover:bg-bad-wash hover:border-bad",
+};
+
+const sizes = {
+  sm: "h-8 px-3 text-[13px] gap-1.5",
+  md: "h-10 px-4 text-sm gap-2",
+  lg: "h-12 px-6 text-[15px] gap-2.5",
+};
+
+export function buttonClasses(
+  variant: NonNullable<ButtonProps["variant"]> = "primary",
+  size: NonNullable<ButtonProps["size"]> = "md",
+  className?: string,
+) {
+  return cn(
+    "inline-flex items-center justify-center rounded-[5px] font-medium whitespace-nowrap select-none transition-[background-color,border-color,color] duration-150 disabled:opacity-45 disabled:pointer-events-none",
+    variants[variant],
+    sizes[size],
+    className,
+  );
+}
+
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   (
     {
@@ -17,44 +48,23 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       isLoading = false,
       disabled,
       children,
+      type = "button",
       ...props
     },
     ref,
-  ) => {
-    const baseStyles =
-      "inline-flex items-center justify-center font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none select-none rounded-md";
-
-    const variants = {
-      primary:
-        "bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800 focus-visible:ring-blue-500 shadow-sm",
-      secondary:
-        "bg-zinc-800 text-zinc-100 hover:bg-zinc-700 active:bg-zinc-600 focus-visible:ring-zinc-400 border border-zinc-700",
-      danger:
-        "bg-red-600 text-white hover:bg-red-700 active:bg-red-800 focus-visible:ring-red-500 shadow-sm",
-      ghost:
-        "bg-transparent text-zinc-300 hover:bg-zinc-800 hover:text-white focus-visible:ring-zinc-400",
-      outline:
-        "bg-transparent border border-zinc-700 text-zinc-200 hover:bg-zinc-800 hover:border-zinc-600 focus-visible:ring-zinc-400",
-    };
-
-    const sizes = {
-      sm: "h-8 px-3 text-xs gap-1.5",
-      md: "h-9 px-4 text-sm gap-2",
-      lg: "h-11 px-6 text-base gap-2.5",
-    };
-
-    return (
-      <button
-        ref={ref}
-        disabled={disabled || isLoading}
-        className={cn(baseStyles, variants[variant], sizes[size], className)}
-        {...props}
-      >
-        {isLoading && <Loader2 className="w-4 h-4 animate-spin text-current" />}
-        {children}
-      </button>
-    );
-  },
+  ) => (
+    <button
+      ref={ref}
+      type={type}
+      disabled={disabled || isLoading}
+      aria-busy={isLoading || undefined}
+      className={buttonClasses(variant, size, className)}
+      {...props}
+    >
+      {isLoading && <Loader2 className="size-4 animate-spin" aria-hidden />}
+      {children}
+    </button>
+  ),
 );
 
 Button.displayName = "Button";

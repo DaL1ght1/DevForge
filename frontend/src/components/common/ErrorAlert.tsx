@@ -1,6 +1,6 @@
 import React from "react";
 import { cn } from "@/lib/utils";
-import { AlertTriangle } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { ApiClientError } from "@/lib/api/client";
 
 export interface ErrorAlertProps {
@@ -15,40 +15,37 @@ export function ErrorAlert({ error, className, title }: ErrorAlertProps) {
   const isClientError = error instanceof ApiClientError;
   const message = typeof error === "string" ? error : error.message;
   const validationErrors = isClientError ? error.validationErrors : undefined;
+  const heading =
+    title ||
+    (isClientError && error.status === 429
+      ? "Slow down"
+      : isClientError
+        ? error.error || "Request failed"
+        : "Something went wrong");
 
   return (
     <div
+      role="alert"
       className={cn(
-        "p-4 rounded-md border border-red-900/60 bg-red-950/40 text-red-200 text-xs space-y-2",
+        "flex gap-3 rounded-md border border-bad/35 border-l-4 border-l-bad bg-bad-wash px-4 py-3 text-sm",
         className,
       )}
     >
-      <div className="flex items-start gap-2.5">
-        <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-        <div className="flex-1 space-y-1">
-          <p className="font-semibold text-red-300">
-            {title ||
-              (isClientError ? error.error || "Request Failed" : "Error")}
-          </p>
-          <p className="text-red-300/90 leading-relaxed">{message}</p>
-        </div>
-      </div>
-
-      {validationErrors && Object.keys(validationErrors).length > 0 && (
-        <div className="mt-2 pt-2 border-t border-red-900/50 pl-6 space-y-1">
-          <p className="font-medium text-red-300">Validation issues:</p>
-          <ul className="list-disc list-inside space-y-0.5 text-red-300/80">
+      <CircleAlert className="mt-0.5 size-4 shrink-0 text-bad" aria-hidden />
+      <div className="min-w-0 space-y-1">
+        <p className="font-semibold text-ink">{heading}</p>
+        <p className="leading-relaxed text-ink-2">{message}</p>
+        {validationErrors && Object.keys(validationErrors).length > 0 && (
+          <ul className="mt-2 space-y-0.5 text-ink-2">
             {Object.entries(validationErrors).map(([field, msg]) => (
               <li key={field}>
-                <span className="font-mono text-[11px] text-red-200">
-                  {field}
-                </span>
-                : {msg}
+                <code className="font-mono text-[12px] text-ink">{field}</code>{" "}
+                {msg}
               </li>
             ))}
           </ul>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

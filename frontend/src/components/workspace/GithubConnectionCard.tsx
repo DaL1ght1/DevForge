@@ -162,12 +162,12 @@ export function GithubConnectionCard({
   );
 
   return (
-    <Card className="border-zinc-800 bg-zinc-900/60">
-      <CardHeader className="pb-3 border-b border-zinc-800/80">
+    <Card className="border-line bg-panel">
+      <CardHeader className="pb-3 border-b border-line">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <CardTitle className="text-sm text-zinc-100 flex items-center gap-2">
-              <GitBranch className="h-4 w-4 text-sky-400" />
+            <CardTitle className="text-sm text-ink flex items-center gap-2">
+              <GitBranch className="h-4 w-4 text-cyan" />
               GitHub destination
             </CardTitle>
             <CardDescription>
@@ -189,22 +189,21 @@ export function GithubConnectionCard({
           </Button>
         </div>
       </CardHeader>
-      <CardContent className="p-5 space-y-4 text-xs">
+      <CardContent className="p-5 space-y-4 text-sm">
         <div role="status" aria-live="polite" className="space-y-2">
           {callbackMessage && (
             <p
               className={
                 callbackMessage.tone === "success"
-                  ? "rounded-md border border-emerald-900/60 bg-emerald-950/30 p-3 text-emerald-200"
-                  : "rounded-md border border-amber-900/60 bg-amber-950/30 p-3 text-amber-200"
+                  ? "rounded-md border border-ok/30 bg-ok-wash p-3 text-ok"
+                  : "rounded-md border border-warn/30 bg-warn-wash p-3 text-warn"
               }
             >
-              {callbackMessage.tone === "success" ? "✓ " : "⚠ "}
               {callbackMessage.text}
             </p>
           )}
           {status && (
-            <p className="rounded-md border border-emerald-900/60 bg-emerald-950/30 p-3 text-emerald-200">
+            <p className="rounded-md border border-ok/30 bg-ok-wash p-3 text-ok">
               ✓ {status}
             </p>
           )}
@@ -212,15 +211,15 @@ export function GithubConnectionCard({
         <ErrorAlert error={error} />
 
         {active ? (
-          <div className="flex items-center gap-2 rounded-lg border border-emerald-900/50 bg-emerald-950/20 p-3 text-emerald-100">
-            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+          <div className="flex items-center gap-2 rounded-lg border border-ok/30 bg-ok-wash p-3 text-ok">
+            <CheckCircle2 className="h-4 w-4 text-ok shrink-0" />
             <span>
               New repositories will be created in{" "}
               <a
                 href={`https://github.com/${active.accountLogin}`}
                 target="_blank"
                 rel="noreferrer"
-                className="font-mono font-semibold text-emerald-300 underline-offset-2 hover:underline"
+                className="font-mono font-semibold text-ok underline-offset-2 hover:underline"
               >
                 github.com/{active.accountLogin}
               </a>
@@ -229,8 +228,8 @@ export function GithubConnectionCard({
           </div>
         ) : (
           !loading && (
-            <p className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-amber-200">
-              ⚠ No active GitHub connection. Services cannot be created in this
+            <p className="rounded-lg border border-warn/30 bg-warn-wash p-3 text-warn">
+              No active GitHub connection. Services cannot be created in this
               workspace until one is connected
               {isAdmin ? "." : " by a workspace owner or admin."}
             </p>
@@ -242,10 +241,7 @@ export function GithubConnectionCard({
             aria-labelledby={`linked-${workspace.id}`}
             className="space-y-2"
           >
-            <h4
-              id={`linked-${workspace.id}`}
-              className="text-[10px] font-mono uppercase tracking-wider text-zinc-500"
-            >
+            <h4 id={`linked-${workspace.id}`} className="text-xs text-ink-3">
               Connected installations
             </h4>
             <ul className="space-y-2">
@@ -254,13 +250,13 @@ export function GithubConnectionCard({
                 return (
                   <li
                     key={installation.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"
+                    className="flex items-center justify-between gap-3 rounded-lg border border-line bg-canvas p-3"
                   >
                     <div className="min-w-0">
-                      <div className="font-mono text-zinc-100 truncate">
+                      <div className="font-mono text-ink truncate">
                         {installation.accountLogin}
                       </div>
-                      <div className="text-[11px] text-zinc-500">
+                      <div className="text-xs text-ink-3">
                         {installation.accountType === "ORGANIZATION"
                           ? "Organization"
                           : "Personal account"}
@@ -297,7 +293,7 @@ export function GithubConnectionCard({
           >
             <h4
               id={`candidates-${workspace.id}`}
-              className="text-[10px] font-mono uppercase tracking-wider text-zinc-500"
+              className="text-xs text-ink-3"
             >
               Available on your GitHub account
             </h4>
@@ -305,9 +301,9 @@ export function GithubConnectionCard({
               {connectable.map((candidate) => (
                 <li
                   key={candidate.installationId}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"
+                  className="flex items-center justify-between gap-3 rounded-lg border border-line bg-canvas p-3"
                 >
-                  <span className="font-mono text-zinc-100 truncate">
+                  <span className="font-mono text-ink truncate">
                     {candidate.accountLogin}
                   </span>
                   <Button
@@ -326,18 +322,17 @@ export function GithubConnectionCard({
         )}
 
         {isAdmin && (
-          <div className="space-y-2 border-t border-zinc-800/80 pt-4">
+          <div className="space-y-2 border-t border-line pt-4">
             {needsReauth && (
-              <p className="text-amber-200">
-                ⚠ Your GitHub authorization expired. Authorize again to manage
+              <p className="text-warn">
+                Your GitHub authorization expired. Authorize again to manage
                 installations.
               </p>
             )}
             {account?.connected && !needsReauth && (
-              <p className="text-zinc-400">
+              <p className="text-ink-2">
                 Authorized on GitHub as{" "}
-                <span className="font-mono text-zinc-200">{account.login}</span>
-                .
+                <span className="font-mono text-ink">{account.login}</span>.
               </p>
             )}
             <div className="flex flex-wrap gap-2">
@@ -373,7 +368,7 @@ export function GithubConnectionCard({
                   : "Already installed? Authorize GitHub"}
               </Button>
             </div>
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-xs text-ink-3">
               {isPersonal
                 ? "Choose your personal account when GitHub asks where to install."
                 : "You must be an owner of the GitHub organization you install on."}
@@ -388,10 +383,10 @@ export function GithubConnectionCard({
         title="Disconnect GitHub"
         description="DevForge stops creating repositories here. Existing repositories are not touched."
       >
-        <div className="space-y-4 text-xs text-zinc-300">
+        <div className="space-y-4 text-sm text-ink">
           <p>
             Disconnect{" "}
-            <strong className="font-mono text-zinc-100">
+            <strong className="font-mono text-ink">
               {unlinkTarget?.accountLogin}
             </strong>{" "}
             from this workspace? The GitHub App stays installed on GitHub; you

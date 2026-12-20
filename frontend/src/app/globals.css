@@ -1,33 +1,229 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light dark;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  --canvas: light-dark(#edf2f6, #0d2033);
+  --panel: light-dark(#ffffff, #112840);
+  --raised: light-dark(#f4f7fa, #173350);
+  --line: light-dark(#cbd8e3, #24476a);
+  --line-strong: light-dark(#9db3c6, #36618a);
+  --ink: light-dark(#0f2a44, #e6eef5);
+  --ink-2: light-dark(#46617b, #a3b9cd);
+  --ink-3: light-dark(#6b849b, #7893ac);
+  --cyan: light-dark(#2d6fa8, #7fc8f8);
+  --cyan-wash: light-dark(#e1edf7, #15385a);
+  --signal: #f5c542;
+  --signal-strong: #ffd666;
+  --signal-ink: #241a00;
+  --signal-text: light-dark(#8a5d00, #f5c542);
+  --ok: light-dark(#1d7f54, #5fd19c);
+  --ok-wash: light-dark(#e1f3ea, #123d33);
+  --bad: light-dark(#b9342b, #f38a80);
+  --bad-wash: light-dark(#fbe7e5, #3e2333);
+  --warn: light-dark(#8a5d00, #f5c542);
+  --warn-wash: light-dark(#fbf0d2, #33372f);
+  --grid-minor: light-dark(rgb(45 111 168 / 0.07), rgb(127 200 248 / 0.06));
+  --grid-major: light-dark(rgb(45 111 168 / 0.14), rgb(127 200 248 / 0.12));
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-cyan: var(--cyan);
+  --color-cyan-wash: var(--cyan-wash);
+  --color-signal: var(--signal);
+  --color-signal-strong: var(--signal-strong);
+  --color-signal-ink: var(--signal-ink);
+  --color-signal-text: var(--signal-text);
+  --color-ok: var(--ok);
+  --color-ok-wash: var(--ok-wash);
+  --color-bad: var(--bad);
+  --color-bad-wash: var(--bad-wash);
+  --color-warn: var(--warn);
+  --color-warn-wash: var(--warn-wash);
+  --font-sans: var(--font-archivo), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --text-display: 2.75rem;
+  --text-display--line-height: 1;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-variation-settings: "wdth" 100;
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+  }
+
+  ::selection {
+    background: var(--signal);
+    color: var(--signal-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--cyan);
+    outline-offset: 2px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family:
-    var(--font-geist-sans),
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
+@utility font-condensed {
+  font-variation-settings: "wdth" 72;
+  letter-spacing: -0.01em;
+}
+
+@utility font-narrow {
+  font-variation-settings: "wdth" 85;
+}
+
+@utility sheet {
+  background-color: var(--panel);
+  background-image:
+    linear-gradient(var(--grid-major) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-minor) 1px, transparent 1px);
+  background-size:
+    80px 80px,
+    80px 80px,
+    16px 16px,
+    16px 16px;
+  background-position: -1px -1px;
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  dialog.modal {
+    margin: auto;
+    max-height: calc(100dvh - 2rem);
+    overscroll-behavior: contain;
+    opacity: 0;
+    transition:
+      opacity 0.16s ease-out,
+      translate 0.16s ease-out,
+      overlay 0.16s ease-out,
+      display 0.16s ease-out;
+    transition-behavior: allow-discrete;
+
+    &[open] {
+      opacity: 1;
+      translate: 0 0;
+      @starting-style {
+        opacity: 0;
+      }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      translate: 0 6px;
+      &[open] {
+        translate: 0 0;
+        @starting-style {
+          translate: 0 6px;
+        }
+      }
+    }
+
+    &::backdrop {
+      background: rgb(6 18 30 / 0);
+      transition:
+        background 0.16s ease-out,
+        overlay 0.16s ease-out,
+        display 0.16s ease-out;
+      transition-behavior: allow-discrete;
+    }
+    &[open]::backdrop {
+      background: rgb(6 18 30 / 0.62);
+      @starting-style {
+        background: rgb(6 18 30 / 0);
+      }
+    }
+  }
+}
+
+html:has(dialog.modal[open]) {
+  overflow: hidden;
+}
+
+@keyframes trace {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 24px 0;
+  }
+}
+
+@utility tracing {
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--signal) 0 12px,
+    transparent 12px 24px
+  );
+  @media (prefers-reduced-motion: no-preference) {
+    animation: trace 0.8s linear infinite;
+  }
+}
+
+@keyframes draw-in {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@utility drafting {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: draw-in 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .auth-draw > :not([stroke-dasharray]) {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: auth-stroke 1.4s cubic-bezier(0.3, 0.6, 0.2, 1) forwards;
+  }
+  .auth-draw > :nth-child(n + 4) {
+    animation-delay: 0.35s;
+  }
+  .auth-ink {
+    opacity: 0;
+    animation: auth-ink 0.6s ease-out 0.9s forwards;
+  }
+}
+
+@keyframes auth-stroke {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes auth-ink {
+  to {
+    opacity: 1;
+  }
 }

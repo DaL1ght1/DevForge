@@ -1,6 +1,5 @@
 import React from "react";
 import { cn } from "@/lib/utils";
-import { Inbox } from "lucide-react";
 
 export interface EmptyStateProps {
   icon?: React.ReactNode;
@@ -20,16 +19,18 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center p-12 text-center rounded-lg border border-dashed border-zinc-800 bg-zinc-900/30",
+        "sheet relative flex flex-col items-start gap-4 overflow-hidden rounded-lg border border-dashed border-line-strong px-8 py-12 sm:px-12",
         className,
       )}
     >
-      <div className="w-10 h-10 rounded-full bg-zinc-800/80 border border-zinc-700/60 flex items-center justify-center text-zinc-400 mb-3.5">
-        {icon || <Inbox className="w-5 h-5" />}
+      {icon && <div className="text-cyan">{icon}</div>}
+      <div className="max-w-md space-y-2">
+        <h2 className="font-condensed text-3xl font-bold leading-none text-ink">
+          {title}
+        </h2>
+        <p className="text-[15px] leading-relaxed text-ink-2">{description}</p>
       </div>
-      <h4 className="text-sm font-semibold text-zinc-200">{title}</h4>
-      <p className="text-xs text-zinc-400 max-w-sm mt-1 mb-5">{description}</p>
-      {action && <div>{action}</div>}
+      {action}
     </div>
   );
 }

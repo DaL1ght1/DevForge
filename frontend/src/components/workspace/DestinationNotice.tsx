@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { GitBranch } from "lucide-react";
+import { GitBranch, TriangleAlert } from "lucide-react";
 import { WorkspaceResponse } from "@/types/api";
 import { hasRole } from "@/lib/workspaceRoles";
 
@@ -25,7 +25,7 @@ export function DestinationNotice({
 
   if (loading) {
     return (
-      <p className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3 text-xs text-zinc-500">
+      <p className="rounded-md border border-line bg-panel px-4 py-3 text-sm text-ink-3">
         Checking the GitHub destination for {workspace.name}…
       </p>
     );
@@ -35,11 +35,17 @@ export function DestinationNotice({
     return (
       <p
         role="status"
-        className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-xs text-amber-200"
+        className="flex gap-3 rounded-md border-l-4 border-l-warn bg-warn-wash px-4 py-3 text-sm leading-relaxed text-ink"
       >
-        ⚠ You are a member of <strong>{workspace.name}</strong>. Only owners and
-        admins can create services here. Switch workspace to create one in your
-        personal account.
+        <TriangleAlert
+          className="mt-0.5 size-4 shrink-0 text-warn"
+          aria-hidden
+        />
+        <span>
+          You are a member of <strong>{workspace.name}</strong>. Only owners and
+          admins can create services here. Switch workspace to create one in
+          your personal account.
+        </span>
       </p>
     );
   }
@@ -48,26 +54,32 @@ export function DestinationNotice({
     return (
       <p
         role="status"
-        className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-xs text-amber-200"
+        className="flex gap-3 rounded-md border-l-4 border-l-warn bg-warn-wash px-4 py-3 text-sm leading-relaxed text-ink"
       >
-        ⚠ <strong>{workspace.name}</strong> has no GitHub connection yet.{" "}
-        <Link
-          href={settingsHref}
-          className="font-semibold text-amber-100 underline underline-offset-2"
-        >
-          Connect GitHub
-        </Link>{" "}
-        before creating a service.
+        <TriangleAlert
+          className="mt-0.5 size-4 shrink-0 text-warn"
+          aria-hidden
+        />
+        <span>
+          <strong>{workspace.name}</strong> has no GitHub connection yet.{" "}
+          <Link
+            href={settingsHref}
+            className="font-semibold text-signal-text underline underline-offset-2"
+          >
+            Connect GitHub
+          </Link>{" "}
+          before creating a service.
+        </span>
       </p>
     );
   }
 
   return (
-    <p className="flex items-center gap-2 rounded-lg border border-sky-900/50 bg-sky-950/20 p-3 text-xs text-sky-100">
-      <GitBranch className="h-4 w-4 text-sky-400 shrink-0" />
+    <p className="flex gap-3 rounded-md border-l-4 border-l-cyan bg-cyan-wash px-4 py-3 text-sm leading-relaxed text-ink">
+      <GitBranch className="mt-0.5 size-4 shrink-0 text-cyan" aria-hidden />
       <span>
         The repository will be created in{" "}
-        <span className="font-mono font-semibold text-sky-300">
+        <span className="font-mono font-semibold text-cyan">
           github.com/{githubLogin}/{serviceName || "<service-name>"}
         </span>{" "}
         (
@@ -77,7 +89,7 @@ export function DestinationNotice({
         workspace <strong>{workspace.name}</strong>).{" "}
         <Link
           href={settingsHref}
-          className="text-sky-300 underline underline-offset-2"
+          className="text-cyan underline underline-offset-2"
         >
           Change
         </Link>

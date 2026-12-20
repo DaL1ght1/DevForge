@@ -9,40 +9,85 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
   rightIcon?: React.ReactNode;
 }
 
+export const fieldClasses =
+  "w-full rounded-[5px] border border-line bg-panel px-3 text-sm text-ink placeholder:text-ink-3 transition-colors hover:border-line-strong focus:border-cyan focus:outline-none focus-visible:outline-none focus:ring-2 focus:ring-cyan/25 disabled:cursor-not-allowed disabled:opacity-55";
+
+export function FieldLabel({
+  htmlFor,
+  required,
+  children,
+}: {
+  htmlFor?: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <label htmlFor={htmlFor} className="block text-[13px] font-medium text-ink">
+      {children}
+      {required && (
+        <span className="ml-1 text-ink-3" aria-hidden>
+          required
+        </span>
+      )}
+    </label>
+  );
+}
+
+export function FieldMessage({
+  id,
+  error,
+  hint,
+}: {
+  id: string;
+  error?: string;
+  hint?: string;
+}) {
+  if (error)
+    return (
+      <p id={id} className="text-[13px] text-bad">
+        {error}
+      </p>
+    );
+  if (hint)
+    return (
+      <p id={id} className="text-[13px] text-ink-3">
+        {hint}
+      </p>
+    );
+  return null;
+}
+
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   (
     { className, label, error, hint, leftIcon, rightIcon, id, ...props },
     ref,
   ) => {
-    const inputId = id || props.name;
+    const generated = React.useId();
+    const inputId = id || props.name || generated;
+    const messageId = `${inputId}-message`;
 
     return (
       <div className="w-full space-y-1.5">
         {label && (
-          <label
-            htmlFor={inputId}
-            className="block text-xs font-medium text-zinc-300 select-none"
-          >
+          <FieldLabel htmlFor={inputId} required={props.required}>
             {label}
-            {props.required && <span className="text-red-400 ml-1">*</span>}
-          </label>
+          </FieldLabel>
         )}
         <div className="relative flex items-center">
           {leftIcon && (
-            <div className="absolute left-3 text-zinc-400 pointer-events-none flex items-center justify-center">
+            <span className="pointer-events-none absolute left-3 flex text-ink-3">
               {leftIcon}
-            </div>
+            </span>
           )}
           <input
             id={inputId}
             ref={ref}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error || hint ? messageId : undefined}
             className={cn(
-              "w-full bg-zinc-900 border border-zinc-750 text-zinc-100 text-sm rounded-md px-3 py-2 transition-colors",
-              "focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500",
-              "disabled:opacity-50 disabled:bg-zinc-950 disabled:cursor-not-allowed",
-              error
-                ? "focus:ring-red-500 focus:border-red-500"
-                : "border-zinc-800 hover:border-zinc-700",
+              fieldClasses,
+              "h-10",
+              error && "border-bad focus:border-bad focus:ring-bad/25",
               leftIcon && "pl-9",
               rightIcon && "pr-9",
               className,
@@ -50,13 +95,12 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             {...props}
           />
           {rightIcon && (
-            <div className="absolute right-3 text-zinc-400 pointer-events-none flex items-center justify-center">
+            <span className="absolute right-3 flex text-ink-3">
               {rightIcon}
-            </div>
+            </span>
           )}
         </div>
-        {error && <p className="text-xs text-red-400 mt-1">{error}</p>}
-        {hint && !error && <p className="text-xs text-zinc-500 mt-1">{hint}</p>}
+        <FieldMessage id={messageId} error={error} hint={hint} />
       </div>
     );
   },

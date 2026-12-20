@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { ChevronsUpDown } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useWorkspace } from "@/context/WorkspaceContext";
 import { cn } from "@/lib/utils";
@@ -17,42 +18,45 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
   const organizations = workspaces.filter((w) => w.type === "ORGANIZATION");
 
   return (
-    <div className={cn("flex items-center gap-2", className)}>
-      <label
-        htmlFor={id}
-        className="text-[11px] font-mono uppercase tracking-wider text-zinc-500"
-      >
+    <div className={cn("space-y-1", className)}>
+      <label htmlFor={id} className="block px-1 text-xs text-ink-3">
         Workspace
       </label>
-      <select
-        id={id}
-        name="workspace"
-        value={activeWorkspace?.id ?? ""}
-        onChange={(e) => {
-          setActiveWorkspaceId(e.target.value);
-          if (pathname.startsWith("/workspaces/")) {
-            router.push(`/workspaces/${e.target.value}`);
-          }
-        }}
-        className="max-w-48 rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-zinc-200 hover:border-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-      >
-        <optgroup label="Personal">
-          {personal.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.name} (personal)
-            </option>
-          ))}
-        </optgroup>
-        {organizations.length > 0 && (
-          <optgroup label="Organizations">
-            {organizations.map((w) => (
+      <div className="relative">
+        <select
+          id={id}
+          name="workspace"
+          value={activeWorkspace?.id ?? ""}
+          onChange={(e) => {
+            setActiveWorkspaceId(e.target.value);
+            if (pathname.startsWith("/workspaces/")) {
+              router.push(`/workspaces/${e.target.value}`);
+            }
+          }}
+          className="h-10 w-full appearance-none truncate rounded-[5px] border border-line bg-canvas pl-3 pr-8 text-sm font-semibold text-ink hover:border-line-strong focus:border-cyan focus:outline-none"
+        >
+          <optgroup label="Personal">
+            {personal.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.name}
               </option>
             ))}
           </optgroup>
-        )}
-      </select>
+          {organizations.length > 0 && (
+            <optgroup label="Organizations">
+              {organizations.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </select>
+        <ChevronsUpDown
+          aria-hidden
+          className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-3"
+        />
+      </div>
     </div>
   );
 }

@@ -33,10 +33,10 @@ export function SocialButtons({ label = "" }: { label?: string }) {
           <GitHubIcon /> {label} GitHub
         </Button>
       </div>
-      <div className="flex items-center gap-3 text-[11px] uppercase tracking-wider text-zinc-500">
-        <span className="h-px flex-1 bg-zinc-800" />
+      <div className="flex items-center gap-3 text-xs text-ink-3">
+        <span className="h-px flex-1 bg-line" />
         or
-        <span className="h-px flex-1 bg-zinc-800" />
+        <span className="h-px flex-1 bg-line" />
       </div>
     </div>
   );

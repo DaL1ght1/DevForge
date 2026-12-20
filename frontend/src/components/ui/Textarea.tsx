@@ -1,5 +1,6 @@
 import React from "react";
 import { cn } from "@/lib/utils";
+import { FieldLabel, FieldMessage, fieldClasses } from "@/components/ui/Input";
 
 export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
   label?: string;
@@ -9,35 +10,31 @@ export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextArea
 
 export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
   ({ className, label, error, hint, id, ...props }, ref) => {
-    const textareaId = id || props.name;
+    const generated = React.useId();
+    const textareaId = id || props.name || generated;
+    const messageId = `${textareaId}-message`;
 
     return (
       <div className="w-full space-y-1.5">
         {label && (
-          <label
-            htmlFor={textareaId}
-            className="block text-xs font-medium text-zinc-300 select-none"
-          >
+          <FieldLabel htmlFor={textareaId} required={props.required}>
             {label}
-            {props.required && <span className="text-red-400 ml-1">*</span>}
-          </label>
+          </FieldLabel>
         )}
         <textarea
           id={textareaId}
           ref={ref}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error || hint ? messageId : undefined}
           className={cn(
-            "w-full bg-zinc-900 border border-zinc-800 text-zinc-100 text-sm rounded-md px-3 py-2 transition-colors",
-            "focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 min-h-20",
-            "disabled:opacity-50 disabled:bg-zinc-950 disabled:cursor-not-allowed",
-            error
-              ? "focus:ring-red-500 focus:border-red-500"
-              : "border-zinc-800 hover:border-zinc-700",
+            fieldClasses,
+            "min-h-24 py-2.5 leading-relaxed [field-sizing:content]",
+            error && "border-bad",
             className,
           )}
           {...props}
         />
-        {error && <p className="text-xs text-red-400 mt-1">{error}</p>}
-        {hint && !error && <p className="text-xs text-zinc-500 mt-1">{hint}</p>}
+        <FieldMessage id={messageId} error={error} hint={hint} />
       </div>
     );
   },

@@ -77,16 +77,16 @@ function CallbackContent() {
   }
 
   return (
-    <div className="flex flex-col items-center gap-3 text-zinc-400">
-      <Loader2 className="h-8 w-8 animate-spin text-sky-400" />
-      <p className="text-xs">Completing sign-in...</p>
+    <div className="flex flex-col items-center gap-3 text-ink-2">
+      <Loader2 className="h-8 w-8 animate-spin text-cyan" />
+      <p className="text-sm">Completing sign-in...</p>
     </div>
   );
 }
 
 export default function OAuth2CallbackPage() {
   return (
-    <div className="min-h-screen bg-zinc-950 flex items-center justify-center px-4">
+    <div className="min-h-screen bg-canvas flex items-center justify-center px-4">
       <Suspense fallback={null}>
         <CallbackContent />
       </Suspense>

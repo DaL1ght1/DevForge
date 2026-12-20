@@ -115,10 +115,10 @@ export function MembersCard({ workspace, onLeft }: MembersCardProps) {
   const leavingSelf = removeTarget?.userId === user?.id;
 
   return (
-    <Card className="border-zinc-800 bg-zinc-900/60">
-      <CardHeader className="pb-3 border-b border-zinc-800/80">
-        <CardTitle className="text-sm text-zinc-100 flex items-center gap-2">
-          <Users className="h-4 w-4 text-sky-400" />
+    <Card className="border-line bg-panel">
+      <CardHeader className="pb-3 border-b border-line">
+        <CardTitle className="text-sm text-ink flex items-center gap-2">
+          <Users className="h-4 w-4 text-cyan" />
           Members
         </CardTitle>
         <CardDescription>
@@ -127,10 +127,10 @@ export function MembersCard({ workspace, onLeft }: MembersCardProps) {
             : "A personal workspace belongs to you alone."}
         </CardDescription>
       </CardHeader>
-      <CardContent className="p-5 space-y-4 text-xs">
+      <CardContent className="p-5 space-y-4 text-sm">
         <div role="status" aria-live="polite">
           {status && (
-            <p className="rounded-md border border-emerald-900/60 bg-emerald-950/30 p-3 text-emerald-200">
+            <p className="rounded-md border border-ok/30 bg-ok-wash p-3 text-ok">
               ✓ {status}
             </p>
           )}
@@ -138,22 +138,22 @@ export function MembersCard({ workspace, onLeft }: MembersCardProps) {
         <ErrorAlert error={error} />
 
         {loading ? (
-          <p className="text-zinc-500">Loading members…</p>
+          <p className="text-ink-3">Loading members…</p>
         ) : (
-          <ul className="divide-y divide-zinc-800/80 rounded-lg border border-zinc-800 bg-zinc-950/60">
+          <ul className="divide-y divide-line rounded-lg border border-line bg-canvas">
             {members.map((member) => (
               <li
                 key={member.userId}
                 className="flex items-center justify-between gap-3 p-3"
               >
                 <div className="min-w-0">
-                  <div className="font-mono text-zinc-100 truncate">
+                  <div className="font-mono text-ink truncate">
                     {member.username}
                     {member.userId === user?.id && (
-                      <span className="ml-1.5 text-zinc-500">(you)</span>
+                      <span className="ml-1.5 text-ink-3">(you)</span>
                     )}
                   </div>
-                  <div className="text-[11px] text-zinc-500 truncate">
+                  <div className="text-xs text-ink-3 truncate">
                     {member.email}
                   </div>
                 </div>
@@ -187,13 +187,10 @@ export function MembersCard({ workspace, onLeft }: MembersCardProps) {
         {isOrganization && isAdmin && (
           <form
             onSubmit={handleAdd}
-            className="space-y-3 border-t border-zinc-800/80 pt-4"
+            className="space-y-3 border-t border-line pt-4"
             aria-labelledby={`${formId}-title`}
           >
-            <h4
-              id={`${formId}-title`}
-              className="text-[10px] font-mono uppercase tracking-wider text-zinc-500"
-            >
+            <h4 id={`${formId}-title`} className="text-xs text-ink-3">
               Add a member
             </h4>
             <Input
@@ -211,30 +208,28 @@ export function MembersCard({ workspace, onLeft }: MembersCardProps) {
               required
             />
             <fieldset className="space-y-1.5">
-              <legend className="text-xs font-medium text-zinc-300">
-                Role
-              </legend>
+              <legend className="text-sm font-medium text-ink">Role</legend>
               <div className="flex gap-4">
-                <label className="flex items-center gap-2 py-1 text-zinc-200">
+                <label className="flex items-center gap-2 py-1 text-ink">
                   <input
                     type="radio"
                     name="role"
                     value="MEMBER"
                     checked={role === "MEMBER"}
                     onChange={() => setRole("MEMBER")}
-                    className="accent-sky-500"
+                    className="accent-cyan"
                   />
                   Member
                 </label>
                 {isOwner && (
-                  <label className="flex items-center gap-2 py-1 text-zinc-200">
+                  <label className="flex items-center gap-2 py-1 text-ink">
                     <input
                       type="radio"
                       name="role"
                       value="ADMIN"
                       checked={role === "ADMIN"}
                       onChange={() => setRole("ADMIN")}
-                      className="accent-sky-500"
+                      className="accent-cyan"
                     />
                     Admin
                   </label>

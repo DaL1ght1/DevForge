@@ -2,17 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Boxes, ExternalLink, Plus } from "lucide-react";
-import { Navbar } from "@/components/layout/Navbar";
+import { ExternalLink, Plus } from "lucide-react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorAlert } from "@/components/common/ErrorAlert";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card, CardContent } from "@/components/ui/Card";
+import { buttonClasses } from "@/components/ui/Button";
+import { Page, PageHeader } from "@/components/layout/PageHeader";
+import { StatusMark } from "@/components/services/StatusMark";
 import { useAuth } from "@/context/AuthContext";
 import { useWorkspace } from "@/context/WorkspaceContext";
 import { applicationsApi } from "@/lib/api/applications";
-import { statusBadge } from "@/lib/applicationStatus";
 import type { ApplicationResponse } from "@/types/api";
 
 export default function ApplicationsPage() {
@@ -57,94 +55,89 @@ export default function ApplicationsPage() {
   const current = result?.workspaceId === workspaceId ? result : null;
 
   return (
-    <div className="min-h-screen w-full bg-zinc-950 text-zinc-100 flex flex-col">
-      <Navbar />
-      <main className="flex-1 px-4 py-8 sm:px-6">
-        <div className="mx-auto max-w-7xl space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-6 border-b border-zinc-800/80 gap-4">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-mono text-zinc-400 mb-1">
-                <span>Platform</span>
-                <span>/</span>
-                <span className="text-sky-400">Applications</span>
-              </div>
-              <h1 className="text-2xl font-bold tracking-tight">
-                Applications
-              </h1>
-              <p className="text-xs text-zinc-400 mt-1">
-                Multi-service applications, each in a single repository.
-              </p>
-            </div>
-            <Link href="/applications/new">
-              <Button type="button" variant="primary" size="md">
-                <Plus className="h-4 w-4 mr-1.5" />
-                New Application
-              </Button>
+    <Page>
+      <PageHeader
+        title="Applications"
+        description="Several services generated into one repository, with a shared compose file and CI."
+        actions={
+          <Link href="/applications/new" className={buttonClasses("primary")}>
+            <Plus className="size-4" />
+            New application
+          </Link>
+        }
+      />
+
+      <ErrorAlert error={current?.error ?? null} className="mb-4" />
+
+      {!current ? (
+        <p role="status" className="text-sm text-ink-3">
+          Loading applications
+        </p>
+      ) : current.applications.length === 0 && !current.error ? (
+        <EmptyState
+          title="No applications yet"
+          description="An application puts several services in one repository, each in its own folder, with one compose file that starts them and their databases together."
+          action={
+            <Link href="/applications/new" className={buttonClasses("primary")}>
+              <Plus className="size-4" />
+              New application
             </Link>
-          </div>
-
-          <ErrorAlert error={current?.error ?? null} />
-
-          {!current ? (
-            <p className="text-xs text-zinc-500">Loading applications...</p>
-          ) : current.applications.length === 0 && !current.error ? (
-            <EmptyState
-              icon={<Boxes className="h-8 w-8 text-zinc-500" />}
-              title="No applications yet"
-              description="Group several services into one repository with shared infrastructure."
-            />
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {current.applications.map((app) => {
-                const badge = statusBadge(app.status);
-                return (
-                  <Card
-                    key={app.id}
-                    className="border-zinc-800 bg-zinc-900/60 hover:border-zinc-700"
+          }
+        />
+      ) : (
+        <ol className="overflow-hidden rounded-lg border border-line bg-panel">
+          {current.applications.map((app) => (
+            <li
+              key={app.id}
+              className="group relative border-b border-line px-5 py-4 last:border-b-0 hover:bg-raised/50"
+            >
+              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                <div className="min-w-0">
+                  <Link
+                    href={`/applications/${app.id}`}
+                    className="font-condensed text-xl font-bold leading-tight text-ink after:absolute after:inset-0 after:content-[''] group-hover:text-cyan"
                   >
-                    <CardContent className="p-5 space-y-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <Link
-                          href={`/applications/${app.id}`}
-                          className="text-sm font-semibold text-zinc-100 hover:text-sky-300"
-                        >
-                          {app.name}
-                        </Link>
-                        <Badge variant={badge.variant} size="sm">
-                          {badge.label}
-                        </Badge>
-                      </div>
-                      {app.description && (
-                        <p className="text-xs text-zinc-400">
-                          {app.description}
-                        </p>
-                      )}
-                      <div className="flex flex-wrap gap-1.5">
-                        {app.services.map((s) => (
-                          <Badge key={s.id} variant="outline" size="sm">
-                            {s.name}:{s.port}
-                          </Badge>
-                        ))}
-                      </div>
-                      {app.repositoryUrl && (
-                        <a
-                          href={app.repositoryUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-xs text-sky-400 hover:text-sky-300"
-                        >
-                          <ExternalLink className="h-3 w-3" />
-                          {app.repositoryUrl.replace("https://github.com/", "")}
-                        </a>
-                      )}
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </main>
-    </div>
+                    {app.name}
+                  </Link>
+                  {app.description && (
+                    <p className="truncate text-sm text-ink-2">
+                      {app.description}
+                    </p>
+                  )}
+                  <ul
+                    className="mt-2 flex flex-wrap gap-1.5"
+                    aria-label="Services"
+                  >
+                    {app.services.map((s) => (
+                      <li
+                        key={s.id}
+                        className="rounded-[4px] border border-line bg-canvas px-2 py-0.5 font-mono text-xs text-ink-2"
+                      >
+                        {s.name}
+                        <span className="text-ink-3">:{s.port}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="flex items-center gap-3">
+                  <StatusMark status={app.status} />
+                  {app.repositoryUrl && (
+                    <a
+                      href={app.repositoryUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Open ${app.name} on GitHub`}
+                      className="relative z-10 rounded p-1 text-ink-3 hover:text-cyan"
+                    >
+                      <ExternalLink className="size-3.5" />
+                    </a>
+                  )}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Page>
   );
 }

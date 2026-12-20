@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect } from "react";
-import { cn } from "@/lib/utils";
+import React, { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export interface DialogProps {
   isOpen: boolean;
@@ -21,52 +21,66 @@ export function Dialog({
   children,
   className,
 }: DialogProps) {
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-      window.addEventListener("keydown", handleKeyDown);
-    }
-    return () => {
-      document.body.style.overflow = "unset";
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isOpen, onClose]);
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
+  const onCloseRef = useRef(onClose);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (isOpen && !dialog.open) dialog.showModal();
+    if (!isOpen && dialog.open) dialog.close();
+  }, [isOpen]);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    const handleClose = () => onCloseRef.current();
+    dialog.addEventListener("close", handleClose);
+    return () => dialog.removeEventListener("close", handleClose);
+  }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity animate-in fade-in"
-        onClick={onClose}
-      />
-
-      <div
-        className={cn(
-          "relative z-50 w-full max-w-lg bg-zinc-900 border border-zinc-800 rounded-lg shadow-xl",
-          "overflow-hidden animate-in zoom-in-95 duration-150",
-          className,
-        )}
-      >
-        <div className="flex items-center justify-between p-5 border-b border-zinc-800">
-          <div>
-            <h3 className="text-base font-semibold text-zinc-100">{title}</h3>
-            {description && (
-              <p className="text-xs text-zinc-400 mt-1">{description}</p>
-            )}
+    <dialog
+      ref={ref}
+      closedby="any"
+      aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
+      className={cn(
+        "modal w-[calc(100%-2rem)] max-w-lg rounded-lg border border-line-strong bg-panel p-0 text-ink shadow-[0_24px_60px_-20px_rgb(4_14_24/0.6)]",
+        className,
+      )}
+    >
+      {isOpen && (
+        <>
+          <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
+            <div>
+              <h1 id={titleId} className="text-lg font-semibold">
+                {title}
+              </h1>
+              {description && (
+                <p id={descriptionId} className="mt-1 text-sm text-ink-2">
+                  {description}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => ref.current?.close()}
+              aria-label="Close"
+              className="-mr-1 rounded p-1 text-ink-3 hover:bg-raised hover:text-ink"
+            >
+              <X className="size-4" />
+            </button>
           </div>
-          <button
-            onClick={onClose}
-            className="text-zinc-400 hover:text-zinc-100 p-1 rounded-md hover:bg-zinc-800 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <div className="p-5">{children}</div>
-      </div>
-    </div>
+          <div className="p-5">{children}</div>
+        </>
+      )}
+    </dialog>
   );
 }
