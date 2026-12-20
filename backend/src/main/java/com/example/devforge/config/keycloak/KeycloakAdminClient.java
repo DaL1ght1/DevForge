@@ -192,6 +192,28 @@ public class KeycloakAdminClient {
     }
   }
 
+  public boolean verifyPassword(String username, String password) {
+    MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+    form.add("grant_type", "password");
+    form.add("client_id", props.effectiveClientId());
+    form.add("username", username);
+    form.add("password", password);
+    try {
+      keycloakRestClient
+          .post()
+          .uri("/realms/{realm}/protocol/openid-connect/token", props.realm())
+          .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+          .body(form)
+          .retrieve()
+          .toBodilessEntity();
+      return true;
+    } catch (HttpClientErrorException.BadRequest | HttpClientErrorException.Unauthorized e) {
+      return false;
+    } catch (RestClientException e) {
+      throw new IdentityProviderException("Could not verify the current password", e);
+    }
+  }
+
   public boolean hasPassword(UUID userId) {
     try {
       List<Map<String, Object>> creds =

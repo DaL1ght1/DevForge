@@ -98,7 +98,9 @@ class ProvisioningOutboxRelayTest {
             1L,
             "acme",
             "Organization",
-            "private");
+            "private",
+            "PROVISION",
+            null);
     return OutboxEvent.builder()
         .id(UUID.randomUUID())
         .topic("requests")

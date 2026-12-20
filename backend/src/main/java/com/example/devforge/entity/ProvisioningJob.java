@@ -31,6 +31,11 @@ public class ProvisioningJob {
   @Builder.Default
   private int attempt = 0;
 
+  @Enumerated(EnumType.STRING)
+  @Column(name = "action", nullable = false, length = 20)
+  @Builder.Default
+  private ProvisioningAction action = ProvisioningAction.PROVISION;
+
   @Column(name = "installation_id")
   private Long installationId;
 

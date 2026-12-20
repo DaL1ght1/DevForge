@@ -14,11 +14,13 @@ export function statusBadge(status: string): {
       return { label: "PROVISIONING", variant: "warning" };
     case "FAILED":
       return { label: "FAILED", variant: "danger" };
+    case "DELETING":
+      return { label: "REMOVING", variant: "default" };
     default:
       return { label: status, variant: "default" };
   }
 }
 
 export function isInProgress(status: string): boolean {
-  return status === "CREATING" || status === "PENDING";
+  return status === "CREATING" || status === "PENDING" || status === "DELETING";
 }

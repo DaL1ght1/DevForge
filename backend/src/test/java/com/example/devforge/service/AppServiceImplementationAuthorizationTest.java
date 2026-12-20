@@ -25,6 +25,7 @@ import com.example.devforge.repository.ProvisioningJobRepository;
 import com.example.devforge.repository.TemplateVersionRepository;
 import com.example.devforge.repository.UserRepository;
 import com.example.devforge.service.implementation.AppServiceImplementation;
+import com.example.devforge.service.implementation.ServiceTeardown;
 import com.example.devforge.template.TemplateManifestCache;
 import com.example.devforge.template.TemplateManifestParser;
 import com.example.devforge.template.TemplateSelectionResolver;
@@ -64,7 +65,8 @@ class AppServiceImplementationAuthorizationTest {
               templateVersionRepository,
               new TemplateManifestCache(new TemplateManifestParser()),
               new TemplateSelectionResolver(),
-              new TemplateContextResolver()));
+              new TemplateContextResolver()),
+          mock(ServiceTeardown.class));
 
   private final UUID userA = UUID.randomUUID();
   private final UUID orgId = UUID.randomUUID();
@@ -90,9 +92,10 @@ class AppServiceImplementationAuthorizationTest {
     when(workspaceService.requireRole(orgId, userA, WorkspaceRole.ADMIN))
         .thenThrow(new WorkspaceNotFoundException(orgId));
 
-    assertThatThrownBy(() -> service.deleteService(userA, serviceId))
+    assertThatThrownBy(() -> service.deleteService(userA, serviceId, false))
         .isInstanceOf(AppServiceNotFoundException.class);
     verify(repository, never()).delete(any(AppService.class));
+    verify(repository, never()).deleteById(any());
   }
 
   @Test
@@ -103,9 +106,10 @@ class AppServiceImplementationAuthorizationTest {
     when(workspaceService.requireRole(orgId, userA, WorkspaceRole.ADMIN))
         .thenThrow(new UnauthorizedAccessException("requires ADMIN"));
 
-    assertThatThrownBy(() -> service.deleteService(userA, serviceId))
+    assertThatThrownBy(() -> service.deleteService(userA, serviceId, false))
         .isInstanceOf(UnauthorizedAccessException.class);
     verify(repository, never()).delete(any(AppService.class));
+    verify(repository, never()).deleteById(any());
   }
 
   @Test

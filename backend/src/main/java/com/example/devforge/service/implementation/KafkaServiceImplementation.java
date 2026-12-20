@@ -3,9 +3,11 @@ package com.example.devforge.service.implementation;
 import com.example.devforge.client.ProvisionerClient;
 import com.example.devforge.entity.AppService;
 import com.example.devforge.entity.Application;
+import com.example.devforge.entity.ProvisioningAction;
 import com.example.devforge.entity.ProvisioningJob;
 import com.example.devforge.entity.ProvisioningStatus;
 import com.example.devforge.entity.ServiceStatus;
+import com.example.devforge.exception.ConflictException;
 import com.example.devforge.repository.AppServiceRepository;
 import com.example.devforge.repository.ApplicationRepository;
 import com.example.devforge.repository.ProvisioningJobRepository;
@@ -31,12 +33,13 @@ public class KafkaServiceImplementation implements KafkaService {
 
   private static final long SEND_TIMEOUT_SECONDS = 10;
   private static final Set<ProvisioningStatus> TERMINAL =
-      Set.of(ProvisioningStatus.COMPLETED, ProvisioningStatus.FAILED);
+      Set.of(ProvisioningStatus.COMPLETED, ProvisioningStatus.FAILED, ProvisioningStatus.CANCELLED);
 
   private final KafkaTemplate<String, ProvisionerClient.ProvisionRequest> kafkaTemplate;
   private final AppServiceRepository appServiceRepository;
   private final ApplicationRepository applicationRepository;
   private final ProvisioningJobRepository provisioningJobRepository;
+  private final ServiceTeardown serviceTeardown;
 
   @Override
   public void sendProvisionRequest(
@@ -98,8 +101,16 @@ public class KafkaServiceImplementation implements KafkaService {
       log.info("Ignoring duplicate response for finished job {}", job.getId());
       return;
     }
+    if (job.getAction() != ProvisioningAction.PROVISION) {
+      completeTeardown(service, job, response);
+      return;
+    }
     if (job.getApplication() != null) {
       completeApplication(job, response);
+      return;
+    }
+    if (service.getStatus() == ServiceStatus.DELETING) {
+      completeProvisioningOfDeletedService(service, job, response);
       return;
     }
     if ("COMPLETED".equalsIgnoreCase(response.status())) {
@@ -121,6 +132,49 @@ public class KafkaServiceImplementation implements KafkaService {
         service.getName(),
         service.getStatus(),
         service.getRepositoryUrl());
+  }
+
+  private void completeTeardown(
+      AppService service, ProvisioningJob job, ProvisionerClient.ProvisionResponse response) {
+    if ("COMPLETED".equalsIgnoreCase(response.status())) {
+      appServiceRepository.delete(service);
+      log.info(
+          "Service [{}] removed after {} of its repository", service.getName(), job.getAction());
+      return;
+    }
+    job.setStatus(ProvisioningStatus.FAILED);
+    job.setErrorMessage(response.errorMessage());
+    job.setCompletedAt(Instant.now());
+    service.setStatus(ServiceStatus.PUSHED);
+    service.setDeleteMode(null);
+    service.setFailureReason("Could not remove the repository: " + response.errorMessage());
+    provisioningJobRepository.save(job);
+    appServiceRepository.save(service);
+    log.warn("Teardown of service [{}] failed: {}", service.getName(), response.errorMessage());
+  }
+
+  private void completeProvisioningOfDeletedService(
+      AppService service, ProvisioningJob job, ProvisionerClient.ProvisionResponse response) {
+    job.setCompletedAt(Instant.now());
+    if (!"COMPLETED".equalsIgnoreCase(response.status())) {
+      appServiceRepository.delete(service);
+      log.info("Service [{}] deleted during provisioning, which then failed", service.getName());
+      return;
+    }
+    job.setStatus(ProvisioningStatus.COMPLETED);
+    provisioningJobRepository.save(job);
+    service.setRepositoryUrl(response.repositoryUrl());
+    service.setRepositoryId(response.repositoryId());
+    ProvisioningAction mode =
+        service.getDeleteMode() == null ? ProvisioningAction.ARCHIVE : service.getDeleteMode();
+    try {
+      serviceTeardown.enqueue(service, mode);
+    } catch (ConflictException e) {
+      service.setStatus(ServiceStatus.PUSHED);
+      service.setDeleteMode(null);
+      service.setFailureReason("Could not remove the repository: " + e.getMessage());
+    }
+    appServiceRepository.save(service);
   }
 
   private void completeApplication(

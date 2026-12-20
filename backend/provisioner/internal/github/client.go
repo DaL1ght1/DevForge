@@ -163,6 +163,60 @@ func (c *Client) DeleteRepository(ctx context.Context, owner, name string, expec
 	return nil
 }
 
+func (c *Client) ArchiveRepositoryByID(ctx context.Context, id int64) error {
+	repo, err := c.repositoryByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if repo.GetArchived() {
+		return nil
+	}
+	_, err = retryRateLimited(ctx, c, func() (*github.Repository, error) {
+		r, _, err := c.ghClient.Repositories.Edit(ctx, repo.GetOwner().GetLogin(), repo.GetName(), &github.Repository{Archived: new(true)})
+		return r, err
+	})
+	if err != nil {
+		return teardownError("archive", repo.GetFullName(), err)
+	}
+	return nil
+}
+
+func (c *Client) DeleteRepositoryByID(ctx context.Context, id int64) error {
+	repo, err := c.repositoryByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	_, err = retryRateLimited(ctx, c, func() (*github.Response, error) {
+		return c.ghClient.Repositories.Delete(ctx, repo.GetOwner().GetLogin(), repo.GetName())
+	})
+	if err != nil {
+		return teardownError("delete", repo.GetFullName(), err)
+	}
+	return nil
+}
+
+func (c *Client) repositoryByID(ctx context.Context, id int64) (*github.Repository, error) {
+	repo, err := retryRateLimited(ctx, c, func() (*github.Repository, error) {
+		r, _, err := c.ghClient.Repositories.GetByID(ctx, id)
+		return r, err
+	})
+	if err != nil {
+		var ghErr *github.ErrorResponse
+		if errors.As(err, &ghErr) && ghErr.Response != nil && ghErr.Response.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("github repo %d: %w", id, ErrRepositoryNotFound)
+		}
+		return nil, fmt.Errorf("failed to look up github repo %d: %w", id, err)
+	}
+	return repo, nil
+}
+
+func teardownError(verb, fullName string, err error) error {
+	if isNotPermitted(err) {
+		return fmt.Errorf("cannot %s github repo %q: %w: %v", verb, fullName, ErrNotPermitted, err)
+	}
+	return fmt.Errorf("failed to %s github repo %q: %w", verb, fullName, err)
+}
+
 func isNameTaken(err error) bool {
 	var ghErr *github.ErrorResponse
 	if !errors.As(err, &ghErr) || ghErr.Response == nil || ghErr.Response.StatusCode != http.StatusUnprocessableEntity {

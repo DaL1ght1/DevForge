@@ -51,6 +51,10 @@ public class AppService {
   @Column(name = "repository_id")
   private Long repositoryId;
 
+  @Enumerated(EnumType.STRING)
+  @Column(name = "delete_mode", length = 20)
+  private ProvisioningAction deleteMode;
+
   @Column(name = "failure_reason", length = 2000)
   private String failureReason;
 

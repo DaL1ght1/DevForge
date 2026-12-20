@@ -31,6 +31,7 @@ export default function ProfilePage() {
     firstName: "",
     lastName: "",
     password: "",
+    currentPassword: "",
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,12 +45,17 @@ export default function ProfilePage() {
       firstName: user.firstName,
       lastName: user.lastName,
       password: "",
+      currentPassword: "",
     };
     queueMicrotask(() => setForm(nextForm));
   }, [user]);
 
   const update = (key: keyof typeof form, value: string) =>
     setForm((current) => ({ ...current, [key]: value }));
+
+  const needsCurrentPassword =
+    form.password.length > 0 ||
+    (!!user && form.email.trim().toLowerCase() !== user.email.toLowerCase());
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -61,9 +67,16 @@ export default function ProfilePage() {
       await usersApi.update(user.id, {
         ...form,
         password: form.password || undefined,
+        currentPassword: needsCurrentPassword
+          ? form.currentPassword || undefined
+          : undefined,
       });
       await refreshProfile();
-      setForm((current) => ({ ...current, password: "" }));
+      setForm((current) => ({
+        ...current,
+        password: "",
+        currentPassword: "",
+      }));
       setSaved(true);
     } catch (err) {
       setError(
@@ -144,7 +157,7 @@ export default function ProfilePage() {
                   required
                 />
               </div>
-              <div className="border-t border-zinc-800 pt-5">
+              <div className="space-y-4 border-t border-zinc-800 pt-5">
                 <Input
                   label="New password"
                   type="password"
@@ -154,6 +167,18 @@ export default function ProfilePage() {
                   placeholder="Leave blank to keep your current password"
                   leftIcon={<KeyRound className="h-4 w-4" />}
                 />
+                {needsCurrentPassword && (
+                  <Input
+                    label="Current password"
+                    type="password"
+                    value={form.currentPassword}
+                    onChange={(e) => update("currentPassword", e.target.value)}
+                    autoComplete="current-password"
+                    placeholder="Required to change your email or password"
+                    hint="Not needed if you only sign in with Google or GitHub."
+                    leftIcon={<KeyRound className="h-4 w-4" />}
+                  />
+                )}
               </div>
               <div className="flex justify-end border-t border-zinc-800 pt-4">
                 <Button

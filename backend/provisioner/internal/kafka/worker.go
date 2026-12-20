@@ -32,6 +32,8 @@ type RepoClient interface {
 	CreateRepository(ctx context.Context, owner, ownerType, name, description string, private bool) (*github.Repository, error)
 	GetRepository(ctx context.Context, owner, name string) (*github.Repository, error)
 	DeleteRepository(ctx context.Context, owner, name string, expectedID int64) error
+	ArchiveRepositoryByID(ctx context.Context, id int64) error
+	DeleteRepositoryByID(ctx context.Context, id int64) error
 }
 
 type ClientFactory interface {
@@ -243,6 +245,15 @@ func validateRequest(req model.ProvisionRequest) error {
 		return fmt.Errorf("unsupported contract version %d (expected %d-%d)",
 			req.ContractVersion, model.MinContractVersion, model.ContractVersion)
 	}
+	switch req.Action {
+	case "", model.ActionProvision:
+	case model.ActionArchive, model.ActionDelete:
+		if req.RepositoryID <= 0 {
+			return errors.New("teardown request is missing repositoryId")
+		}
+	default:
+		return fmt.Errorf("unsupported action %q", req.Action)
+	}
 	if req.JobID == "" || req.ServiceName == "" {
 		return errors.New("request is missing jobId or serviceName")
 	}
@@ -291,6 +302,9 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 	if !claim.Proceed {
 		resp.Status = statusSkipped
 		return resp
+	}
+	if req.IsTeardown() {
+		return w.executeTeardown(ctx, req, resp)
 	}
 
 	project, err := w.deps.Generator.Render(ctx, model.GenerationRequest{
@@ -354,6 +368,40 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 	resp.RepositoryURL = repo.HTMLURL
 	resp.RepositoryID = repo.ID
 	return resp
+}
+
+func (w *ProvisionWorker) executeTeardown(ctx context.Context, req model.ProvisionRequest, resp model.ProvisionResponse) model.ProvisionResponse {
+	client, _, err := w.deps.Clients.ForInstallation(req.InstallationID)
+	if err != nil {
+		resp.ErrorMessage = fmt.Sprintf("github auth failed: %v", err)
+		return resp
+	}
+	err = teardown(ctx, client, req)
+	if errors.Is(err, github.ErrNotPermitted) && req.OwnerType == model.OwnerTypeUser && w.deps.UserTokens != nil {
+		log.Printf("[Kafka Worker] Installation token cannot %s repo %d; using the owner's user token", req.Action, req.RepositoryID)
+		client, _, err = w.userTokenClient(ctx, req.JobID)
+		if err == nil {
+			err = teardown(ctx, client, req)
+		}
+	}
+	if errors.Is(err, github.ErrRepositoryNotFound) {
+		log.Printf("[Kafka Worker] Repository %d is already gone or no longer accessible; nothing to %s", req.RepositoryID, req.Action)
+		err = nil
+	}
+	if err != nil {
+		resp.ErrorMessage = err.Error()
+		return resp
+	}
+	resp.Status = statusCompleted
+	resp.RepositoryID = req.RepositoryID
+	return resp
+}
+
+func teardown(ctx context.Context, client RepoClient, req model.ProvisionRequest) error {
+	if req.Action == model.ActionDelete {
+		return client.DeleteRepositoryByID(ctx, req.RepositoryID)
+	}
+	return client.ArchiveRepositoryByID(ctx, req.RepositoryID)
 }
 
 func (w *ProvisionWorker) claim(ctx context.Context, jobID string) (backend.JobClaim, error) {

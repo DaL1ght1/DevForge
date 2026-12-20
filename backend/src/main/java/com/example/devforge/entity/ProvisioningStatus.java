@@ -8,5 +8,6 @@ public enum ProvisioningStatus {
   BUILDING,
   DEPLOYING,
   COMPLETED,
-  FAILED
+  FAILED,
+  CANCELLED
 }

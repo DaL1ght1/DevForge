@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Dialog } from "@/components/ui/Dialog";
+import { ErrorAlert } from "@/components/common/ErrorAlert";
 
 function formatStatusBadge(status: string) {
   switch (status) {
@@ -41,6 +42,8 @@ function formatStatusBadge(status: string) {
       return <Badge variant="warning">PROVISIONING</Badge>;
     case "FAILED":
       return <Badge variant="danger">FAILED</Badge>;
+    case "DELETING":
+      return <Badge variant="default">REMOVING</Badge>;
     default:
       return <Badge variant="default">{status}</Badge>;
   }
@@ -68,6 +71,8 @@ export default function ServiceDetailPage() {
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [deletePermanently, setDeletePermanently] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const serviceId = params?.id as string;
 
@@ -116,14 +121,17 @@ export default function ServiceDetailPage() {
   const handleDeleteConfirm = async () => {
     if (!service) return;
     setDeleting(true);
+    setDeleteError(null);
     try {
-      await servicesApi.delete(service.id);
+      await servicesApi.delete(service.id, deletePermanently);
+      setIsDeleteDialogOpen(false);
       router.push("/services");
     } catch (err) {
-      console.error("Delete failed", err);
+      setDeleteError(
+        err instanceof Error ? err.message : "Could not delete the service",
+      );
     } finally {
       setDeleting(false);
-      setIsDeleteDialogOpen(false);
     }
   };
 
@@ -193,7 +201,7 @@ export default function ServiceDetailPage() {
               <p className="text-xs text-zinc-400 max-w-2xl mt-1">
                 {service.description || "No service description provided."}
               </p>
-              {service.status === "FAILED" && service.failureReason && (
+              {service.failureReason && (
                 <p className="mt-2 max-w-2xl rounded border border-rose-900/60 bg-rose-950/30 px-3 py-2 text-xs text-rose-300">
                   {service.failureReason}
                 </p>
@@ -225,7 +233,12 @@ export default function ServiceDetailPage() {
               <Button
                 variant="danger"
                 size="sm"
-                onClick={() => setIsDeleteDialogOpen(true)}
+                disabled={service.status === "DELETING"}
+                onClick={() => {
+                  setDeleteError(null);
+                  setDeletePermanently(false);
+                  setIsDeleteDialogOpen(true);
+                }}
               >
                 <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Delete Service
               </Button>
@@ -430,15 +443,41 @@ export default function ServiceDetailPage() {
         isOpen={isDeleteDialogOpen}
         onClose={() => setIsDeleteDialogOpen(false)}
         title="Delete Service"
-        description="Are you sure you want to delete this service? This action is permanent."
+        description="The service is removed from the catalog once its repository has been handled."
       >
         <div className="space-y-4 text-xs text-zinc-300">
-          <p>
-            Deleting{" "}
-            <strong className="font-mono text-zinc-100">{service.name}</strong>{" "}
-            will remove it from the catalog and teardown associated deployment
-            records.
-          </p>
+          <ErrorAlert error={deleteError} />
+          {service.repositoryUrl || service.status === "CREATING" ? (
+            <>
+              <p>
+                By default the GitHub repository for{" "}
+                <strong className="font-mono text-zinc-100">
+                  {service.name}
+                </strong>{" "}
+                is <strong>archived</strong>: it becomes read-only and can be
+                unarchived on GitHub later.
+              </p>
+              <label className="flex items-start gap-2 rounded border border-rose-900/60 bg-rose-950/20 p-3">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={deletePermanently}
+                  onChange={(e) => setDeletePermanently(e.target.checked)}
+                />
+                <span>
+                  Permanently delete the GitHub repository instead. Its code,
+                  issues and history cannot be recovered.
+                </span>
+              </label>
+            </>
+          ) : (
+            <p>
+              <strong className="font-mono text-zinc-100">
+                {service.name}
+              </strong>{" "}
+              has no GitHub repository, so it is removed right away.
+            </p>
+          )}
 
           <div className="flex justify-end gap-2 pt-2 border-t border-zinc-800">
             <Button
@@ -457,7 +496,7 @@ export default function ServiceDetailPage() {
               isLoading={deleting}
               onClick={handleDeleteConfirm}
             >
-              Confirm Deletion
+              {deletePermanently ? "Delete permanently" : "Archive and remove"}
             </Button>
           </div>
         </div>

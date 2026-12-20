@@ -7,6 +7,7 @@ import com.example.devforge.dto.UserResponseDto;
 import com.example.devforge.dto.UserUpdateDto;
 import com.example.devforge.entity.User;
 import com.example.devforge.entity.UserRole;
+import com.example.devforge.exception.IncorrectPasswordException;
 import com.example.devforge.exception.UnauthorizedAccessException;
 import com.example.devforge.exception.UserAlreadyExistsException;
 import com.example.devforge.exception.UserNotFoundException;
@@ -101,9 +102,23 @@ public class UserServiceImplementation implements UserService {
     if (!email.equals(user.getEmail()) && userRepository.existsByEmail(email)) {
       throw new UserAlreadyExistsException("Email already taken");
     }
+
+    boolean changesPassword = dto.password() != null && !dto.password().isBlank();
+    boolean changesEmail = !email.equals(user.getEmail());
+    if ((changesPassword || changesEmail)
+        && keycloakAdminClient.hasPassword(user.getKeycloakId())) {
+      if (dto.currentPassword() == null || dto.currentPassword().isBlank()) {
+        throw new IncorrectPasswordException(
+            "Enter your current password to change your email or password");
+      }
+      if (!keycloakAdminClient.verifyPassword(user.getUsername(), dto.currentPassword())) {
+        throw new IncorrectPasswordException("Current password is incorrect");
+      }
+    }
+
     keycloakAdminClient.updateUser(user.getKeycloakId(), username, email, firstName, lastName);
 
-    if (dto.password() != null && !dto.password().isBlank()) {
+    if (changesPassword) {
       keycloakAdminClient.resetPassword(user.getKeycloakId(), dto.password());
     }
 

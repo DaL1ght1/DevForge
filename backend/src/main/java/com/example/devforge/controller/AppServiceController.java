@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -69,9 +70,15 @@ public class AppServiceController {
   }
 
   @DeleteMapping("/{id}")
-  public void deleteAppService(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+  public ResponseEntity<Void> deleteAppService(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID id,
+      @RequestParam(defaultValue = "false") boolean permanent) {
     UUID keycloakId = UUID.fromString(Objects.requireNonNull(jwt.getSubject()));
-    appServiceService.deleteService(keycloakId, id);
+    return switch (appServiceService.deleteService(keycloakId, id, permanent)) {
+      case REMOVED -> ResponseEntity.noContent().build();
+      case QUEUED -> ResponseEntity.accepted().build();
+    };
   }
 
   private boolean isAdmin(Authentication authentication) {

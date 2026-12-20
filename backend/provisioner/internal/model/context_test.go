@@ -7,7 +7,7 @@ import (
 )
 
 const backendRequest = `{
-  "contractVersion": 4,
+  "contractVersion": 5,
   "jobId": "11111111-1111-1111-1111-111111111111",
   "serviceId": "22222222-2222-2222-2222-222222222222",
   "applicationId": "33333333-3333-3333-3333-333333333333",
@@ -36,7 +36,9 @@ const backendRequest = `{
   "installationId": 123456789012,
   "ownerLogin": "acme",
   "ownerType": "Organization",
-  "visibility": "private"
+  "visibility": "private",
+  "action": "PROVISION",
+  "repositoryId": null
 }`
 
 func TestProvisionRequestMatchesBackendContract(t *testing.T) {
@@ -67,6 +69,7 @@ func TestProvisionRequestMatchesBackendContract(t *testing.T) {
 		OwnerLogin:     "acme",
 		OwnerType:      OwnerTypeOrganization,
 		Visibility:     "private",
+		Action:         ActionProvision,
 	}
 	if !reflect.DeepEqual(req, want) {
 		t.Fatalf("decoded %+v, want %+v", req, want)

@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ProvisionerClient {
 
-  public static final int CONTRACT_VERSION = 4;
+  public static final int CONTRACT_VERSION = 5;
 
   public record ProvisionRequest(
       int contractVersion,
@@ -33,7 +33,9 @@ public class ProvisionerClient {
       long installationId,
       String ownerLogin,
       String ownerType,
-      String visibility) {}
+      String visibility,
+      String action,
+      Long repositoryId) {}
 
   public record RenderRequest(
       String serviceName,

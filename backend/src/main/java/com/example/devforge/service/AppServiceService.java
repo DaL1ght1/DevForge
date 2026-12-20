@@ -14,5 +14,10 @@ public interface AppServiceService {
 
   AppService getService(UUID id, UUID keycloakId, boolean admin);
 
-  void deleteService(UUID userKeycloakId, UUID serviceId);
+  DeleteOutcome deleteService(UUID userKeycloakId, UUID serviceId, boolean permanent);
+
+  enum DeleteOutcome {
+    REMOVED,
+    QUEUED
+  }
 }

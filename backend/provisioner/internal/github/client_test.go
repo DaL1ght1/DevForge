@@ -193,3 +193,58 @@ func TestGetRepositoryReportsNotFound(t *testing.T) {
 		t.Fatalf("expected ErrRepositoryNotFound, got %v", err)
 	}
 }
+
+func TestArchiveRepositoryByIDUsesCurrentOwnerAndName(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /repositories/42", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"id":42,"name":"renamed","full_name":"acme/renamed","owner":{"login":"acme"}}`))
+	})
+	edited := false
+	mux.HandleFunc("PATCH /repos/acme/renamed", func(w http.ResponseWriter, _ *http.Request) {
+		edited = true
+		_, _ = w.Write([]byte(`{"id":42,"archived":true}`))
+	})
+	if err := newTestClient(t, mux).ArchiveRepositoryByID(context.Background(), 42); err != nil {
+		t.Fatalf("ArchiveRepositoryByID: %v", err)
+	}
+	if !edited {
+		t.Fatal("expected the repository to be archived")
+	}
+}
+
+func TestArchiveAlreadyArchivedRepositoryIsNoOp(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /repositories/42", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"id":42,"name":"svc","archived":true,"owner":{"login":"acme"}}`))
+	})
+	if err := newTestClient(t, mux).ArchiveRepositoryByID(context.Background(), 42); err != nil {
+		t.Fatalf("ArchiveRepositoryByID: %v", err)
+	}
+}
+
+func TestDeleteRepositoryByIDReportsMissingRepository(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /repositories/42", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message":"Not Found"}`))
+	})
+	err := newTestClient(t, mux).DeleteRepositoryByID(context.Background(), 42)
+	if !errors.Is(err, ErrRepositoryNotFound) {
+		t.Fatalf("expected ErrRepositoryNotFound, got %v", err)
+	}
+}
+
+func TestDeleteRepositoryByIDForbiddenIsNotPermitted(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /repositories/42", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"id":42,"name":"svc","full_name":"alice/svc","owner":{"login":"alice"}}`))
+	})
+	mux.HandleFunc("DELETE /repos/alice/svc", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"message":"Must have admin rights"}`))
+	})
+	err := newTestClient(t, mux).DeleteRepositoryByID(context.Background(), 42)
+	if !errors.Is(err, ErrNotPermitted) {
+		t.Fatalf("expected ErrNotPermitted, got %v", err)
+	}
+}

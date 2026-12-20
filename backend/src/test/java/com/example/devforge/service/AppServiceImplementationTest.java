@@ -33,6 +33,7 @@ import com.example.devforge.repository.ProvisioningJobRepository;
 import com.example.devforge.repository.TemplateVersionRepository;
 import com.example.devforge.repository.UserRepository;
 import com.example.devforge.service.implementation.AppServiceImplementation;
+import com.example.devforge.service.implementation.ServiceTeardown;
 import com.example.devforge.template.TemplateManifestCache;
 import com.example.devforge.template.TemplateManifestParser;
 import com.example.devforge.template.TemplateSelectionResolver;
@@ -72,7 +73,8 @@ class AppServiceImplementationTest {
               templateVersionRepository,
               new TemplateManifestCache(new TemplateManifestParser()),
               new TemplateSelectionResolver(),
-              contextResolver));
+              contextResolver),
+          mock(ServiceTeardown.class));
 
   private final UUID userKeycloakId = UUID.randomUUID();
   private final UUID templateVersionId = UUID.randomUUID();
@@ -194,7 +196,9 @@ class AppServiceImplementationTest {
                     77L,
                     "alice",
                     "User",
-                    "private")));
+                    "private",
+                    "PROVISION",
+                    null)));
     InOrder order = inOrder(appServiceRepository, provisioningJobRepository, eventPublisher);
     order.verify(appServiceRepository).save(mappedService);
     order.verify(provisioningJobRepository).save(any());

@@ -1,5 +1,5 @@
 export type ServiceStatus =
-  "CREATING" | "PENDING" | "PUSHED" | "DEPLOYED" | "FAILED";
+  "CREATING" | "PENDING" | "PUSHED" | "DEPLOYED" | "FAILED" | "DELETING";
 
 export type DeploymentStatus = "DEPLOYING" | "PENDING" | "DEPLOYED" | "FAILED";
 
@@ -43,6 +43,7 @@ export interface UserUpdateDto {
   firstName: string;
   lastName: string;
   password?: string;
+  currentPassword?: string;
 }
 
 export interface TemplateVersionResponse {

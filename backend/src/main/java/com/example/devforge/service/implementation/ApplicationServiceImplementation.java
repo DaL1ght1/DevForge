@@ -13,6 +13,7 @@ import com.example.devforge.entity.Application;
 import com.example.devforge.entity.GithubAccountType;
 import com.example.devforge.entity.GithubInstallation;
 import com.example.devforge.entity.GithubInstallationStatus;
+import com.example.devforge.entity.ProvisioningAction;
 import com.example.devforge.entity.ProvisioningJob;
 import com.example.devforge.entity.ProvisioningStatus;
 import com.example.devforge.entity.ServiceStatus;
@@ -149,7 +150,9 @@ public class ApplicationServiceImplementation implements ApplicationService {
                 installation.getAccountType() == GithubAccountType.ORGANIZATION
                     ? "Organization"
                     : "User",
-                "private")));
+                "private",
+                ProvisioningAction.PROVISION.name(),
+                null)));
     log.info(
         "Application {} saved with {} services, provisioning requested",
         application.getName(),

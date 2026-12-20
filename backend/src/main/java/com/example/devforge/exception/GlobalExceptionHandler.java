@@ -69,6 +69,22 @@ public class GlobalExceptionHandler {
     return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
   }
 
+  @ExceptionHandler(IncorrectPasswordException.class)
+  public ResponseEntity<ApiErrorResponse> handleIncorrectPassword(
+      IncorrectPasswordException ex, HttpServletRequest request) {
+
+    log.warn("Password check failed at path [{}]", request.getRequestURI());
+
+    ApiErrorResponse error =
+        new ApiErrorResponse(
+            HttpStatus.BAD_REQUEST.value(),
+            "Bad Request",
+            ex.getMessage(),
+            request.getRequestURI());
+
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+  }
+
   @ExceptionHandler(ConflictException.class)
   public ResponseEntity<ApiErrorResponse> handleConflict(
       ConflictException ex, HttpServletRequest request) {

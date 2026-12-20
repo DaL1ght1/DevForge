@@ -13,7 +13,8 @@ public record UserUpdateDto(
     @NotBlank @Email @Size(max = 100) String email,
     @NotBlank @Size(max = 50) String firstName,
     @NotBlank @Size(max = 50) String lastName,
-    @Size(min = 8, max = 128) String password)
+    @Size(min = 8, max = 128) String password,
+    @Size(max = 128) String currentPassword)
     implements Serializable {
   @NotNull
   @Override

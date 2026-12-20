@@ -28,10 +28,34 @@ type fakeClient struct {
 	repoID    int64
 	existing  *github.Repository
 
-	mu      sync.Mutex
-	creates []createCall
-	deletes []int64
-	gets    int
+	teardownErr error
+
+	mu       sync.Mutex
+	creates  []createCall
+	deletes  []int64
+	gets     int
+	archived []int64
+	removed  []int64
+}
+
+func (c *fakeClient) ArchiveRepositoryByID(_ context.Context, id int64) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.teardownErr != nil {
+		return c.teardownErr
+	}
+	c.archived = append(c.archived, id)
+	return nil
+}
+
+func (c *fakeClient) DeleteRepositoryByID(_ context.Context, id int64) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.teardownErr != nil {
+		return c.teardownErr
+	}
+	c.removed = append(c.removed, id)
+	return nil
 }
 
 func (c *fakeClient) CreateRepository(_ context.Context, owner, ownerType, name, _ string, _ bool) (*github.Repository, error) {
@@ -271,7 +295,7 @@ func TestPushFailureDeletesOnlyTheCreatedRepository(t *testing.T) {
 }
 
 func TestContractVersionsWithinSupportedRangeAreAccepted(t *testing.T) {
-	for version, ok := range map[int]bool{1: false, 2: true, 3: true, 4: true, 5: false} {
+	for version, ok := range map[int]bool{1: false, 2: true, 3: true, 4: true, 5: true, 6: false} {
 		req := request("v", 100, "acme", model.OwnerTypeOrganization)
 		req.ContractVersion = version
 		if err := validateRequest(req); (err == nil) != ok {

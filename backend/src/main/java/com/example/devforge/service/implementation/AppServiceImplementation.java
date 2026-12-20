@@ -10,6 +10,7 @@ import com.example.devforge.entity.AppService;
 import com.example.devforge.entity.GithubAccountType;
 import com.example.devforge.entity.GithubInstallation;
 import com.example.devforge.entity.GithubInstallationStatus;
+import com.example.devforge.entity.ProvisioningAction;
 import com.example.devforge.entity.ProvisioningJob;
 import com.example.devforge.entity.ProvisioningStatus;
 import com.example.devforge.entity.ServiceStatus;
@@ -30,6 +31,8 @@ import com.example.devforge.repository.UserRepository;
 import com.example.devforge.service.AppServiceService;
 import com.example.devforge.service.WorkspaceService;
 import com.example.devforge.template.TemplateSelectionResolver.ResolvedSelection;
+import java.time.Instant;
+import java.util.EnumSet;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -54,6 +57,7 @@ public class AppServiceImplementation implements AppServiceService {
   private final WorkspaceService workspaceService;
   private final GithubInstallationRepository githubInstallationRepository;
   private final ServiceBlueprintResolver blueprints;
+  private final ServiceTeardown serviceTeardown;
 
   @Override
   @Transactional
@@ -125,7 +129,9 @@ public class AppServiceImplementation implements AppServiceService {
             installation.getAccountType() == GithubAccountType.ORGANIZATION
                 ? "Organization"
                 : "User",
-            "private");
+            "private",
+            ProvisioningAction.PROVISION.name(),
+            null);
     eventPublisher.publishEvent(new ProvisionRequestedEvent(provRequest));
     log.info(
         "Service {} saved with id {}, provisioning requested", ctx.serviceName(), saved.getId());
@@ -157,7 +163,7 @@ public class AppServiceImplementation implements AppServiceService {
 
   @Override
   @Transactional
-  public void deleteService(UUID userKeycloakId, UUID serviceId) {
+  public DeleteOutcome deleteService(UUID userKeycloakId, UUID serviceId, boolean permanent) {
     AppService service =
         appServiceRepository
             .findById(serviceId)
@@ -168,6 +174,47 @@ public class AppServiceImplementation implements AppServiceService {
     } catch (WorkspaceNotFoundException e) {
       throw new AppServiceNotFoundException(serviceId);
     }
-    appServiceRepository.delete(service);
+    if (service.getApplication() != null) {
+      throw new ConflictException(
+          "This service shares its repository with application "
+              + service.getApplication().getName()
+              + " and cannot be deleted on its own");
+    }
+    if (service.getStatus() == ServiceStatus.DELETING) {
+      return DeleteOutcome.QUEUED;
+    }
+    ProvisioningAction mode = permanent ? ProvisioningAction.DELETE : ProvisioningAction.ARCHIVE;
+
+    if (service.getRepositoryId() != null) {
+      serviceTeardown.enqueue(service, mode);
+      appServiceRepository.save(service);
+      return DeleteOutcome.QUEUED;
+    }
+
+    if (service.getStatus() == ServiceStatus.CREATING && !cancelProvisioning(serviceId)) {
+      AppService inFlight = appServiceRepository.findById(serviceId).orElseThrow();
+      inFlight.setStatus(ServiceStatus.DELETING);
+      inFlight.setDeleteMode(mode);
+      appServiceRepository.save(inFlight);
+      log.info("Service {} is being provisioned; its repository will be removed after", serviceId);
+      return DeleteOutcome.QUEUED;
+    }
+
+    appServiceRepository.deleteById(serviceId);
+    return DeleteOutcome.REMOVED;
+  }
+
+  private boolean cancelProvisioning(UUID serviceId) {
+    return provisioningJobRepository
+        .findTopByServiceIdAndActionOrderByCreatedAtDesc(serviceId, ProvisioningAction.PROVISION)
+        .map(
+            job ->
+                provisioningJobRepository.cancelUnclaimed(
+                        job.getId(),
+                        EnumSet.of(ProvisioningStatus.PENDING, ProvisioningStatus.GENERATING),
+                        ProvisioningStatus.CANCELLED,
+                        Instant.now())
+                    == 1)
+        .orElse(true);
   }
 }

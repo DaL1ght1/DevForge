@@ -1,7 +1,13 @@
 package model
 
-const ContractVersion = 4
+const ContractVersion = 5
 const MinContractVersion = 2
+
+const (
+	ActionProvision = "PROVISION"
+	ActionArchive   = "ARCHIVE"
+	ActionDelete    = "DELETE"
+)
 
 const (
 	OwnerTypeUser         = "User"
@@ -27,10 +33,16 @@ type ProvisionRequest struct {
 	OwnerLogin      string               `json:"ownerLogin"`
 	OwnerType       string               `json:"ownerType"`
 	Visibility      string               `json:"visibility"`
+	Action          string               `json:"action,omitempty"`
+	RepositoryID    int64                `json:"repositoryId,omitempty"`
 }
 
 func (r ProvisionRequest) IsApplication() bool {
 	return len(r.Services) > 0
+}
+
+func (r ProvisionRequest) IsTeardown() bool {
+	return r.Action == ActionArchive || r.Action == ActionDelete
 }
 
 type ProvisionResponse struct {

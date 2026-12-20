@@ -37,9 +37,11 @@ public class InternalProvisioningServiceImplementation implements InternalProvis
   public InternalJobClaimResponse claim(String internalToken, UUID jobId) {
     guard.require(internalToken);
     int claimed = jobs.claim(jobId, CLAIMABLE, ProvisioningStatus.GENERATING, Instant.now());
-    ProvisioningJob job =
-        jobs.findById(jobId)
-            .orElseThrow(() -> new ResourceNotFoundException("Provisioning job not found"));
+    ProvisioningJob job = jobs.findById(jobId).orElse(null);
+    if (job == null) {
+      log.info("Job {} no longer exists (its service was deleted); skipping", jobId);
+      return new InternalJobClaimResponse(false, 0, null);
+    }
     if (claimed == 0) {
       log.info("Job {} is already {}; skipping redelivered request", jobId, job.getStatus());
       return new InternalJobClaimResponse(false, job.getAttempt(), job.getRepositoryId());

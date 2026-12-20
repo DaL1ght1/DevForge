@@ -34,6 +34,8 @@ function formatStatus(status: string) {
       return { label: "PROVISIONING", variant: "warning" as const };
     case "FAILED":
       return { label: "FAILED", variant: "danger" as const };
+    case "DELETING":
+      return { label: "REMOVING", variant: "default" as const };
     default:
       return { label: status, variant: "default" as const };
   }
@@ -243,6 +245,7 @@ export default function ServicesPage() {
                     { value: "CREATING", label: "Provisioning" },
                     { value: "PENDING", label: "Pending" },
                     { value: "FAILED", label: "Failed" },
+                    { value: "DELETING", label: "Removing" },
                   ]}
                 />
               </div>

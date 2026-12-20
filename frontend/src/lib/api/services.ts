@@ -49,7 +49,9 @@ export const servicesApi = {
     );
   },
 
-  delete(id: string): Promise<void> {
-    return api.delete<void>(`/services/${id}`);
+  delete(id: string, permanent = false): Promise<void> {
+    return api.delete<void>(
+      `/services/${id}${permanent ? "?permanent=true" : ""}`,
+    );
   },
 };

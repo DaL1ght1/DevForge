@@ -34,7 +34,9 @@ class ProvisionerContractTest {
             123456789012L,
             "acme",
             "Organization",
-            "private");
+            "private",
+            "PROVISION",
+            null);
 
     JsonNode json = mapper.readTree(mapper.writeValueAsString(request));
 
@@ -57,7 +59,9 @@ class ProvisionerContractTest {
             "installationId",
             "ownerLogin",
             "ownerType",
-            "visibility");
+            "visibility",
+            "action",
+            "repositoryId");
     assertThat(json.get("installationId").asLong()).isEqualTo(123456789012L);
     assertThat(json.get("features").get("database").get(0).asString()).isEqualTo("postgresql");
   }

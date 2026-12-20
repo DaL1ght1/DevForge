@@ -5,5 +5,6 @@ public enum ServiceStatus {
   PENDING,
   PUSHED,
   DEPLOYED,
-  FAILED
+  FAILED,
+  DELETING
 }
