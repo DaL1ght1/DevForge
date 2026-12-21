@@ -38,6 +38,10 @@ import com.example.devforge.repository.ProvisioningJobRepository;
 import com.example.devforge.repository.TemplateArtifactRepository;
 import com.example.devforge.repository.TemplateVersionRepository;
 import com.example.devforge.repository.UserRepository;
+import com.example.devforge.template.TemplateManifestParser;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -477,6 +481,15 @@ class KafkaServiceImplementationIntegrationTest {
     assertThat(unchanged.getArtifactDigest()).isEqualTo("a".repeat(64));
   }
 
+  private static String currentGinVersion() {
+    try {
+      String manifest = Files.readString(Path.of("templates/go_Gin_Go_Modules/template.yaml"));
+      return new TemplateManifestParser().parse(manifest).version();
+    } catch (IOException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
   private TemplateVersion saveLegacyGoVersion(String artifactDigest) {
     AppTemplate template =
         appTemplateRepository.save(
@@ -490,7 +503,7 @@ class KafkaServiceImplementationIntegrationTest {
     return templateVersionRepository.save(
         TemplateVersion.builder()
             .template(template)
-            .version("1.0.0")
+            .version(currentGinVersion())
             .sourcePath("go_Gin_Go_Modules")
             .contentHash("0".repeat(64))
             .manifest(TEST_MANIFEST)
