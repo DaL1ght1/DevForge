@@ -1,0 +1,10 @@
+module [[ .PackageName ]]
+
+go [[ .Vars.GO_VERSION ]]
+
+require (
+	github.com/gin-gonic/gin v1.10.0
+[[- range .Dependencies ]]
+	[[ .Artifact ]] [[ .Version ]]
+[[- end ]]
+)

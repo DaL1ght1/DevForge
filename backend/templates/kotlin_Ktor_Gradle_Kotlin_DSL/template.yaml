@@ -1,11 +1,79 @@
-id: "kotlin_Ktor_Gradle"
+schemaVersion: 2
+id: "kotlin_Ktor_Gradle_Kotlin_DSL"
 stableKey: "kotlin_Ktor_Gradle_Kotlin_DSL"
-name: "Kotlin Ktor Service"
+name: "Ktor · Gradle KTS"
 language: "KOTLIN"
 framework: "KTOR"
 buildTool: "GRADLE_KOTLIN_DSL"
-version: "1.0.0"
-description: "Ktor HTTP service using Kotlin and Gradle Kotlin DSL"
-variables:
-  - name: SERVICE_NAME
-    required: true
+version: "2.0.0"
+description: "Ktor 3 service on Netty with kotlinx.serialization, health checks and optional database, messaging and metrics"
+logo: "ktor"
+
+features:
+  - id: database
+    label: Database
+    kind: choice
+    options:
+      - id: postgresql
+        label: PostgreSQL
+        description: HikariCP pool with the PostgreSQL driver, configured by DATABASE_URL
+        dependencies:
+          - { group: com.zaxxer, artifact: HikariCP, version: "6.2.1" }
+          - { group: org.postgresql, artifact: postgresql, version: "42.7.4", scope: runtime }
+      - id: mysql
+        label: MySQL
+        description: HikariCP pool with MySQL Connector/J, configured by DATABASE_URL
+        dependencies:
+          - { group: com.zaxxer, artifact: HikariCP, version: "6.2.1" }
+          - { group: com.mysql, artifact: mysql-connector-j, version: "9.1.0", scope: runtime }
+      - id: mongodb
+        label: MongoDB
+        description: MongoDB Kotlin coroutine driver, configured by MONGODB_URI
+        dependencies:
+          - { group: org.mongodb, artifact: mongodb-driver-kotlin-coroutine, version: "5.2.1" }
+
+  - id: messaging
+    label: Messaging
+    kind: choice
+    options:
+      - id: kafka
+        label: Apache Kafka
+        description: kafka-clients producer behind POST /api/v1/events
+        dependencies:
+          - { group: org.apache.kafka, artifact: kafka-clients, version: "3.9.0" }
+      - id: rabbitmq
+        label: RabbitMQ
+        description: amqp-client publisher with confirms behind POST /api/v1/events
+        dependencies:
+          - { group: com.rabbitmq, artifact: amqp-client, version: "5.23.0" }
+
+  - id: extras
+    label: Extras
+    kind: multi
+    options:
+      - id: metrics
+        label: Prometheus metrics
+        description: Micrometer HTTP metrics at /metrics
+        dependencies:
+          - { group: io.ktor, artifact: ktor-server-metrics-micrometer }
+          - { group: io.micrometer, artifact: micrometer-registry-prometheus, version: "1.14.2" }
+      - id: cors
+        label: CORS
+        description: Ktor CORS plugin, origins from CORS_ALLOWED_ORIGINS
+        dependencies:
+          - { group: io.ktor, artifact: ktor-server-cors }
+      - id: compression
+        label: Response compression
+        description: gzip and deflate through the Ktor compression plugin
+        dependencies:
+          - { group: io.ktor, artifact: ktor-server-compression }
+
+ci:
+  - name: minimal
+    features: {}
+  - name: postgresql-kafka
+    features: { database: [postgresql], messaging: [kafka], extras: [metrics, cors, compression] }
+  - name: mysql-rabbitmq
+    features: { database: [mysql], messaging: [rabbitmq] }
+  - name: mongodb
+    features: { database: [mongodb], extras: [metrics] }

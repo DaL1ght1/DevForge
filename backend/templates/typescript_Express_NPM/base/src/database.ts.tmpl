@@ -1,0 +1,63 @@
+[[- if has "postgresql" -]]
+import { Pool } from "pg";
+
+export interface Database {
+  pool: Pool;
+  ping(): Promise<void>;
+  close(): Promise<void>;
+}
+
+export function createDatabase(url: string): Database {
+  const pool = new Pool({
+    connectionString: url,
+    max: 10,
+    connectionTimeoutMillis: 3000,
+    idleTimeoutMillis: 30_000,
+  });
+  return {
+    pool,
+    ping: async () => {
+      await pool.query("SELECT 1");
+    },
+    close: () => pool.end(),
+  };
+}
+[[- else if has "mysql" -]]
+import mysql, { type Pool } from "mysql2/promise";
+
+export interface Database {
+  pool: Pool;
+  ping(): Promise<void>;
+  close(): Promise<void>;
+}
+
+export function createDatabase(url: string): Database {
+  const pool = mysql.createPool({ uri: url, connectionLimit: 10, connectTimeout: 3000 });
+  return {
+    pool,
+    ping: async () => {
+      await pool.query("SELECT 1");
+    },
+    close: () => pool.end(),
+  };
+}
+[[- else if has "mongodb" -]]
+import { type Db, MongoClient } from "mongodb";
+
+export interface Database {
+  db(): Db;
+  ping(): Promise<void>;
+  close(): Promise<void>;
+}
+
+export function createDatabase(url: string): Database {
+  const client = new MongoClient(url, { serverSelectionTimeoutMS: 3000 });
+  return {
+    db: () => client.db(),
+    ping: async () => {
+      await client.db().command({ ping: 1 });
+    },
+    close: () => client.close(),
+  };
+}
+[[- end ]]

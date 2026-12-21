@@ -1,0 +1,38 @@
+{
+  "name": [[ quote .ServiceName ]],
+  "version": "0.1.0",
+  "private": true,
+  "description": [[ quote .Description ]],
+  "engines": {
+    "node": ">=[[ .Vars.NODE_VERSION ]]"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+[[- range .Dependencies ]]
+[[- if ne .Scope "dev" ]]
+    [[ quote .Artifact ]]: [[ quote .Version ]],
+[[- end ]]
+[[- end ]]
+    "next": "^15.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+[[- range .Dependencies ]]
+[[- if eq .Scope "dev" ]]
+    [[ quote .Artifact ]]: [[ quote .Version ]],
+[[- end ]]
+[[- end ]]
+    "@types/node": "^[[ .Vars.NODE_VERSION ]].0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

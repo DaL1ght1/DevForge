@@ -1,11 +1,84 @@
-id: "fastapi_Poetry"
+schemaVersion: 2
+id: "python_FastAPI_Poetry"
 stableKey: "python_FastAPI_Poetry"
-name: "FastAPI Poetry"
+name: "FastAPI · Poetry"
 language: "PYTHON"
 framework: "FASTAPI"
 buildTool: "POETRY"
-version: "1.0.0"
-description: "FastAPI service managed with Poetry"
+version: "2.0.0"
+description: "Typed FastAPI service on Poetry with health checks and optional database, messaging and migrations"
+logo: "fastapi"
+
 variables:
-  - name: SERVICE_NAME
-    required: true
+  - name: PYTHON_VERSION
+    label: Python version
+    options: ["3.12", "3.13"]
+    default: "3.12"
+
+features:
+  - id: database
+    label: Database
+    kind: choice
+    options:
+      - id: postgresql
+        label: PostgreSQL
+        description: SQLAlchemy 2 with psycopg 3, configured by DATABASE_URL
+        dependencies:
+          - { artifact: "sqlalchemy", version: "2.0.36" }
+          - { artifact: "psycopg[binary]", version: "3.2.3" }
+      - id: mysql
+        label: MySQL
+        description: SQLAlchemy 2 with PyMySQL, configured by DATABASE_URL
+        dependencies:
+          - { artifact: "sqlalchemy", version: "2.0.36" }
+          - { artifact: "pymysql", version: "1.1.1" }
+      - id: mongodb
+        label: MongoDB
+        description: PyMongo client, configured by MONGODB_URI
+        dependencies:
+          - { artifact: "pymongo", version: "4.10.1" }
+
+  - id: messaging
+    label: Messaging
+    kind: choice
+    options:
+      - id: kafka
+        label: Apache Kafka
+        description: aiokafka producer behind POST /api/v1/events
+        dependencies:
+          - { artifact: "aiokafka", version: "0.12.0" }
+      - id: rabbitmq
+        label: RabbitMQ
+        description: aio-pika publisher behind POST /api/v1/events
+        dependencies:
+          - { artifact: "aio-pika", version: "9.5.4" }
+
+  - id: extras
+    label: Extras
+    kind: multi
+    options:
+      - id: migrations
+        label: Alembic migrations
+        description: Versioned schema migrations under migrations/versions
+        requires: [database]
+        conflicts: [mongodb]
+        dependencies:
+          - { artifact: "alembic", version: "1.14.0" }
+      - id: metrics
+        label: Prometheus metrics
+        description: Request metrics at /metrics
+        dependencies:
+          - { artifact: "prometheus-fastapi-instrumentator", version: "7.0.0" }
+      - id: cors
+        label: CORS
+        description: Allowed origins from CORS_ALLOWED_ORIGINS
+
+ci:
+  - name: minimal
+    features: {}
+  - name: postgresql-kafka
+    features: { database: [postgresql], messaging: [kafka], extras: [migrations, metrics, cors] }
+  - name: mysql-rabbitmq
+    features: { database: [mysql], messaging: [rabbitmq], extras: [migrations] }
+  - name: mongodb
+    features: { database: [mongodb], extras: [metrics] }

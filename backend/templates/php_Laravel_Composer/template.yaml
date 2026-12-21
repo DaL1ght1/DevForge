@@ -1,11 +1,54 @@
+schemaVersion: 2
 id: "php_Laravel_Composer"
 stableKey: "php_Laravel_Composer"
-name: "PHP Laravel API"
+name: "Laravel · Composer"
 language: "PHP"
 framework: "LARAVEL"
 buildTool: "COMPOSER"
-version: "1.0.0"
-description: "Laravel application managed with Composer"
+version: "2.0.0"
+description: "Laravel 12 JSON API served by FrankenPHP, with health checks and optional database and RabbitMQ"
+logo: "laravel"
+
 variables:
-  - name: SERVICE_NAME
-    required: true
+  - name: PHP_VERSION
+    label: PHP version
+    options: ["8.3", "8.4"]
+    default: "8.3"
+
+features:
+  - id: database
+    label: Database
+    kind: choice
+    options:
+      - id: postgresql
+        label: PostgreSQL
+        description: Eloquent on pdo_pgsql, configured by DATABASE_URL (SQLite otherwise)
+      - id: mysql
+        label: MySQL
+        description: Eloquent on pdo_mysql, configured by DATABASE_URL (SQLite otherwise)
+
+  - id: messaging
+    label: Messaging
+    kind: choice
+    options:
+      - id: rabbitmq
+        label: RabbitMQ
+        description: php-amqplib publisher with confirms behind POST /api/v1/events
+        dependencies:
+          - { group: php-amqplib, artifact: php-amqplib, version: "^3.7" }
+
+  - id: extras
+    label: Extras
+    kind: multi
+    options:
+      - id: cors
+        label: CORS
+        description: Laravel CORS middleware, origins from CORS_ALLOWED_ORIGINS
+
+ci:
+  - name: minimal
+    features: {}
+  - name: postgresql-rabbitmq
+    features: { database: [postgresql], messaging: [rabbitmq], extras: [cors] }
+  - name: mysql
+    features: { database: [mysql] }

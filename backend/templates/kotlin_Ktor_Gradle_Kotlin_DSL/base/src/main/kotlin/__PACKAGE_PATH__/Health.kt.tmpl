@@ -1,0 +1,22 @@
+package [[ .PackageName ]]
+
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.Serializable
+
+class ReadinessCheck(val name: String, val check: suspend () -> Unit)
+
+@Serializable
+data class Readiness(val status: String, val dependencies: Map<String, String>)
+
+suspend fun checkReadiness(checks: List<ReadinessCheck>): Readiness {
+    val results = checks.associate { dependency ->
+        dependency.name to try {
+            withTimeout(2_000) { dependency.check() }
+            "UP"
+        } catch (error: Throwable) {
+            error.message ?: error::class.simpleName ?: "DOWN"
+        }
+    }
+    val status = if (results.values.all { it == "UP" }) "UP" else "DOWN"
+    return Readiness(status, results)
+}

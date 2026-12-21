@@ -1,0 +1,16 @@
+[project]
+name = "[[ .ServiceName ]]"
+version = "0.1.0"
+description = [[ quote .Description ]]
+requires-python = ">=[[ .Vars.PYTHON_VERSION ]]"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "[[ if eq .Vars.PYTHON_VERSION "3.13" ]]py313[[ else ]]py312[[ end ]]"
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "UP"]

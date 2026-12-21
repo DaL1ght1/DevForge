@@ -1,0 +1,71 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+[[- if has "cors" ]]
+from fastapi.middleware.cors import CORSMiddleware
+[[- end ]]
+[[- if has "metrics" ]]
+from prometheus_fastapi_instrumentator import Instrumentator
+[[- end ]]
+
+from app import health, routes
+[[- if has "messaging" ]]
+from app import events
+[[- end ]]
+[[- if or (has "cors") (has "messaging") ]]
+from app.config import settings
+[[- end ]]
+[[- if has "database" ]]
+from app.database import database
+[[- end ]]
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    yield
+[[- if has "messaging" ]]
+    await app.state.publisher.close()
+[[- end ]]
+[[- if has "database" ]]
+    database.close()
+[[- end ]]
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(
+        title=[[ quote .ServiceName ]],
+        description=[[ quote .Description ]],
+        lifespan=lifespan,
+    )
+    app.state.readiness = {}
+[[- if has "database" ]]
+    app.state.readiness["database"] = database.ping
+[[- end ]]
+[[- if has "messaging" ]]
+    app.state.publisher = events.create_publisher(settings)
+[[- end ]]
+[[- if has "cors" ]]
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+[[- end ]]
+[[- if has "metrics" ]]
+
+    Instrumentator().instrument(app).expose(app, include_in_schema=False)
+[[- end ]]
+
+    app.include_router(health.router)
+    app.include_router(routes.router, prefix="/api/v1")
+[[- if has "messaging" ]]
+    app.include_router(events.router, prefix="/api/v1")
+[[- end ]]
+    return app
+
+
+app = create_app()

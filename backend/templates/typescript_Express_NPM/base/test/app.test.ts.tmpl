@@ -1,0 +1,83 @@
+import request from "supertest";
+import { describe, expect, it } from "vitest";
+import { createApp, type Dependencies } from "../src/app";
+
+const deps = (overrides: Partial<Dependencies> = {}): Dependencies => ({
+  checks: [],
+[[- if has "messaging" ]]
+  events: { publish: async () => {}, close: async () => {} },
+[[- end ]]
+  ...overrides,
+});
+
+describe("app", () => {
+  it("names the service on ping", async () => {
+    const res = await request(createApp(deps())).get("/api/v1/ping");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ service: [[ quote .ServiceName ]], status: "UP" });
+  });
+
+  it("is ready without dependencies", async () => {
+    const res = await request(createApp(deps())).get("/health/ready");
+
+    expect(res.status).toBe(200);
+  });
+
+  it("reports failing dependencies as not ready", async () => {
+    const down = {
+      name: "database",
+      check: () => Promise.reject(new Error("connection refused")),
+    };
+    const res = await request(createApp(deps({ checks: [down] }))).get("/health/ready");
+
+    expect(res.status).toBe(503);
+    expect(res.body.dependencies).toEqual({ database: "connection refused" });
+  });
+
+  it("answers unknown routes with JSON", async () => {
+    const res = await request(createApp(deps())).get("/nope");
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Not found" });
+  });
+
+  it("rejects malformed JSON with 400", async () => {
+    const res = await request(createApp(deps()))
+      .post("/api/v1/ping")
+      .set("Content-Type", "application/json")
+      .send("{");
+
+    expect(res.status).toBe(400);
+  });
+[[- if has "metrics" ]]
+
+  it("exposes request metrics", async () => {
+    const app = createApp(deps());
+    await request(app).get("/api/v1/ping");
+    const res = await request(app).get("/metrics");
+
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('route="/api/v1/ping"');
+  });
+[[- end ]]
+[[- if has "cors" ]]
+
+  it("allows the configured origin", async () => {
+    const res = await request(createApp(deps()))
+      .options("/api/v1/ping")
+      .set("Origin", "http://localhost:3000")
+      .set("Access-Control-Request-Method", "GET");
+
+    expect(res.headers["access-control-allow-origin"]).toBe("http://localhost:3000");
+  });
+[[- end ]]
+[[- if has "helmet" ]]
+
+  it("sends security headers", async () => {
+    const res = await request(createApp(deps())).get("/health");
+
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+  });
+[[- end ]]
+});

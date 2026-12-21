@@ -1,0 +1,85 @@
+[[- if has "messaging" -]]
+import threading
+from functools import cache
+from typing import Protocol
+
+[[ if has "kafka" ]]from confluent_kafka import KafkaException, Producer[[ else ]]import pika[[ end ]]
+from django.conf import settings
+
+
+class Publisher(Protocol):
+    def publish(self, key: str, payload: bytes) -> None: ...
+
+[[ if has "kafka" ]]
+class KafkaPublisher:
+    def __init__(self, bootstrap_servers: str, topic: str) -> None:
+        self.topic = topic
+        self.producer = Producer(
+            {
+                "bootstrap.servers": bootstrap_servers,
+                "enable.idempotence": True,
+                "message.timeout.ms": 10000,
+            }
+        )
+        self.lock = threading.Lock()
+
+    def publish(self, key: str, payload: bytes) -> None:
+        errors: list[Exception] = []
+
+        def delivered(error, _message) -> None:
+            if error is not None:
+                errors.append(KafkaException(error))
+
+        with self.lock:
+            self.producer.produce(self.topic, key=key, value=payload, on_delivery=delivered)
+            if self.producer.flush(10) > 0:
+                raise TimeoutError("Kafka did not acknowledge the event in time")
+        if errors:
+            raise errors[0]
+
+
+@cache
+def publisher() -> Publisher:
+    return KafkaPublisher(settings.KAFKA_BOOTSTRAP_SERVERS, settings.KAFKA_TOPIC)
+[[- else ]]
+class RabbitPublisher:
+    def __init__(self, url: str, queue: str) -> None:
+        self.url = url
+        self.queue = queue
+        self.connection: pika.BlockingConnection | None = None
+        self.channel = None
+        self.lock = threading.Lock()
+
+    def _ready_channel(self):
+        if self.channel is None or self.channel.is_closed:
+            if self.connection is not None and self.connection.is_open:
+                self.connection.close()
+            parameters = pika.URLParameters(self.url)
+            parameters.socket_timeout = 5
+            self.connection = pika.BlockingConnection(parameters)
+            self.channel = self.connection.channel()
+            self.channel.confirm_delivery()
+            self.channel.queue_declare(queue=self.queue, durable=True)
+        return self.channel
+
+    def publish(self, key: str, payload: bytes) -> None:
+        with self.lock:
+            try:
+                self._ready_channel().basic_publish(
+                    exchange="",
+                    routing_key=self.queue,
+                    body=payload,
+                    properties=pika.BasicProperties(
+                        content_type="application/json", delivery_mode=2, message_id=key
+                    ),
+                )
+            except Exception:
+                self.channel = None
+                raise
+
+
+@cache
+def publisher() -> Publisher:
+    return RabbitPublisher(settings.RABBITMQ_URL, settings.RABBITMQ_QUEUE)
+[[- end ]]
+[[- end ]]

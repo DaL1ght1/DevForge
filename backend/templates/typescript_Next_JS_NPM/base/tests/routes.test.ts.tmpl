@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { GET as live } from "../app/health/route";
+import { GET as ping } from "../app/api/v1/ping/route";
+[[- if has "messaging" ]]
+import { publishEvent } from "../lib/events";
+[[- end ]]
+import { checkReadiness } from "../lib/readiness";
+
+describe("route handlers", () => {
+  it("names the service on ping", async () => {
+    const response = ping();
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ service: [[ quote .ServiceName ]], status: "UP" });
+  });
+
+  it("reports liveness", async () => {
+    expect(await live().json()).toEqual({ status: "UP" });
+  });
+
+  it("is ready when every dependency answers", async () => {
+    const response = await checkReadiness([{ name: "database", check: async () => {} }]);
+
+    expect(response.status).toBe(200);
+  });
+
+  it("reports failing dependencies", async () => {
+    const response = await checkReadiness([
+      { name: "database", check: () => Promise.reject(new Error("connection refused")) },
+    ]);
+
+    expect(response.status).toBe(503);
+    expect((await response.json()).dependencies).toEqual({ database: "connection refused" });
+  });
+[[- if has "messaging" ]]
+
+  it("publishes events", async () => {
+    const messages: [string, unknown][] = [];
+    const response = await publishEvent(
+      { publish: async (key, payload) => void messages.push([key, payload]) },
+      { key: "order-1", payload: { total: 42 } },
+    );
+
+    expect(response.status).toBe(202);
+    expect(messages).toEqual([
+      ["order-1", { total: 42 }],
+    ]);
+  });
+
+  it("rejects events without a key", async () => {
+    const response = await publishEvent({ publish: async () => {} }, { payload: {} });
+
+    expect(response.status).toBe(400);
+  });
+
+  it("reports broker failures", async () => {
+    const failing = { publish: () => Promise.reject(new Error("broker unavailable")) };
+
+    expect((await publishEvent(failing, { key: "k", payload: 1 })).status).toBe(503);
+  });
+[[- end ]]
+});

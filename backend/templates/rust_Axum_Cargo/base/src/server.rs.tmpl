@@ -1,0 +1,83 @@
+[[ if has "messaging" -]]
+use std::sync::Arc;
+
+[[ end -]]
+use tokio::{net::TcpListener, signal};
+use tracing_subscriber::EnvFilter;
+
+[[ if has "database" -]]
+use crate::database::Database;
+[[ end -]]
+[[ if has "kafka" -]]
+use crate::events::KafkaPublisher;
+[[ end -]]
+[[ if has "rabbitmq" -]]
+use crate::events::RabbitPublisher;
+[[ end -]]
+use crate::{app, AppState, Config, ReadinessCheck};
+
+pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::fmt()
+        .json()
+        .with_env_filter(
+            EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| EnvFilter::new("info,tower_http=info")),
+        )
+        .init();
+
+    let config = Config::from_env();
+[[- if has "database" ]]
+    let database = Database::connect(&config.database_url).await?;
+    let probe = database.clone();
+    let checks = vec![ReadinessCheck::new("database", move || {
+        let probe = probe.clone();
+        async move { probe.ping().await }
+    })];
+[[- else ]]
+    let checks: Vec<ReadinessCheck> = Vec::new();
+[[- end ]]
+
+    let state = AppState::new(checks);
+[[- if has "kafka" ]]
+    let events = KafkaPublisher::new(&config.kafka_bootstrap_servers, &config.kafka_topic)?;
+    let state = state.with_events(Arc::new(events));
+[[- end ]]
+[[- if has "rabbitmq" ]]
+    let events = RabbitPublisher::new(&config.rabbitmq_url, &config.rabbitmq_queue);
+    let state = state.with_events(Arc::new(events));
+[[- end ]]
+[[- if has "cors" ]]
+    let state = state.with_cors_origins(config.cors_origins.clone());
+[[- end ]]
+
+    let listener = TcpListener::bind(("0.0.0.0", config.port)).await?;
+    tracing::info!(port = config.port, "listening");
+    axum::serve(listener, app(state))
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+[[- if has "database" ]]
+    database.close().await;
+[[- end ]]
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        signal::ctrl_c().await.expect("install Ctrl+C handler");
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        signal::unix::signal(signal::unix::SignalKind::terminate())
+            .expect("install SIGTERM handler")
+            .recv()
+            .await;
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        () = ctrl_c => {},
+        () = terminate => {},
+    }
+    tracing::info!("shutting down");
+}

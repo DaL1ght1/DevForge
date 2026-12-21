@@ -1,0 +1,10 @@
+/** @type {import("next").NextConfig} */
+const nextConfig = {
+  output: "standalone",
+  poweredByHeader: false,
+[[- if has "messaging" ]]
+  serverExternalPackages: [[ if has "kafka" ]]["kafkajs"][[ else ]]["amqplib"][[ end ]],
+[[- end ]]
+};
+
+export default nextConfig;

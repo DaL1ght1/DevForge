@@ -1,0 +1,77 @@
+[[- if or (has "postgresql") (has "mysql") -]]
+package [[ .PackageName ]]
+
+import com.zaxxer.hikari.HikariConfig
+import com.zaxxer.hikari.HikariDataSource
+import java.io.Closeable
+import java.net.URI
+import java.net.URLDecoder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+class Database(url: String) : Closeable {
+    val dataSource = HikariDataSource(
+        HikariConfig().apply {
+            val (jdbcUrl, user, password) = jdbc(url)
+            this.jdbcUrl = jdbcUrl
+            username = user
+            this.password = password
+            maximumPoolSize = 10
+            connectionTimeout = 3_000
+            initializationFailTimeout = -1
+        },
+    )
+
+    suspend fun ping() = withContext(Dispatchers.IO) {
+        dataSource.connection.use { connection ->
+            check(connection.isValid(2)) { "database did not answer" }
+        }
+    }
+
+    override fun close() = dataSource.close()
+
+    companion object {
+        fun jdbc(url: String): Triple<String, String?, String?> {
+            if (url.startsWith("jdbc:")) return Triple(url, null, null)
+            val uri = URI(url)
+            val scheme = if (uri.scheme == "postgres") "postgresql" else uri.scheme
+            val port = if (uri.port > 0) ":${uri.port}" else ""
+            val credentials = uri.rawUserInfo?.split(":", limit = 2).orEmpty()
+                .map { URLDecoder.decode(it, Charsets.UTF_8) }
+            return Triple(
+                "jdbc:$scheme://${uri.host}$port${uri.rawPath}",
+                credentials.getOrNull(0),
+                credentials.getOrNull(1),
+            )
+        }
+    }
+}
+[[- else if has "mongodb" -]]
+package [[ .PackageName ]]
+
+import com.mongodb.ConnectionString
+import com.mongodb.MongoClientSettings
+import com.mongodb.kotlin.client.coroutine.MongoClient
+import com.mongodb.kotlin.client.coroutine.MongoDatabase
+import java.io.Closeable
+import java.util.concurrent.TimeUnit
+import org.bson.Document
+
+class Database(uri: String) : Closeable {
+    private val connection = ConnectionString(uri)
+    private val client = MongoClient.create(
+        MongoClientSettings.builder()
+            .applyConnectionString(connection)
+            .applyToClusterSettings { it.serverSelectionTimeout(3, TimeUnit.SECONDS) }
+            .build(),
+    )
+
+    val database: MongoDatabase = client.getDatabase(connection.database ?: [[ quote (snake .ServiceName) ]])
+
+    suspend fun ping() {
+        client.getDatabase("admin").runCommand(Document("ping", 1))
+    }
+
+    override fun close() = client.close()
+}
+[[- end ]]

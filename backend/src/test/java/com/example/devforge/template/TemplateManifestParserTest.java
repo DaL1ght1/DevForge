@@ -87,6 +87,12 @@ class TemplateManifestParserTest {
     assertThat(manifest.features()).isEmpty();
   }
 
+  @Test
+  void readsTheLogoKey() {
+    assertThat(parser.parse(HEADER + "logo: spring-boot\n").logo()).isEqualTo("spring-boot");
+    assertThat(parser.parse(HEADER).logo()).isNull();
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {
@@ -99,6 +105,8 @@ class TemplateManifestParserTest {
         "variables:\n  - name: MODE\n    options: [a, b]\n    default: c\n",
         "variables:\n  - name: MODE\n    type: enum\n",
         "schemaVersion: 3\n",
+        "logo: Spring Boot\n",
+        "logo: -spring\n",
       })
   void rejectsInvalidManifests(String body) {
     assertThatThrownBy(() -> parser.parse(HEADER + body))
@@ -118,6 +126,9 @@ class TemplateManifestParserTest {
   void everyRepositoryTemplateIsValid(Path dir) throws IOException {
     TemplateManifest manifest = parser.parse(Files.readString(dir.resolve("template.yaml")));
 
+    assertThat(manifest.name()).hasSizeLessThanOrEqualTo(20);
+    assertThat(manifest.description()).isNotBlank().hasSizeLessThanOrEqualTo(300);
+    assertThat(manifest.logo()).isNotBlank();
     if (manifest.schemaVersion() >= 2) {
       assertThat(dir.resolve("base")).isDirectory();
       Path features = dir.resolve("features");

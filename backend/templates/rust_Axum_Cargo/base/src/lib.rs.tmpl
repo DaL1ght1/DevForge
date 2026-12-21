@@ -1,0 +1,132 @@
+pub mod config;
+[[- if has "database" ]]
+pub mod database;
+[[- end ]]
+[[- if has "messaging" ]]
+pub mod events;
+[[- end ]]
+pub mod health;
+[[- if has "metrics" ]]
+pub mod metrics;
+[[- end ]]
+pub mod server;
+[[- if has "messaging" ]]
+
+use std::sync::Arc;
+[[- end ]]
+
+[[ if has "messaging" -]]
+use axum::{
+[[- if has "cors" ]]
+    http::HeaderValue,
+[[- end ]]
+    routing::{get, post},
+    Json, Router,
+};
+[[- else if has "cors" -]]
+use axum::{http::HeaderValue, routing::get, Json, Router};
+[[- else -]]
+use axum::{routing::get, Json, Router};
+[[- end ]]
+use serde_json::{json, Value};
+[[- if has "compression" ]]
+use tower_http::compression::CompressionLayer;
+[[- end ]]
+[[- if has "cors" ]]
+use tower_http::cors::{Any, CorsLayer};
+[[- end ]]
+use tower_http::trace::TraceLayer;
+
+pub use config::Config;
+pub use health::ReadinessCheck;
+
+pub const SERVICE_NAME: &str = [[ quote .ServiceName ]];
+
+#[derive(Clone)]
+pub struct AppState {
+    checks: Vec<ReadinessCheck>,
+[[- if has "messaging" ]]
+    events: Arc<dyn events::EventPublisher>,
+[[- end ]]
+[[- if has "cors" ]]
+    cors_origins: Vec<String>,
+[[- end ]]
+}
+
+impl AppState {
+    pub fn new(checks: Vec<ReadinessCheck>) -> Self {
+[[- if or (has "messaging") (has "cors") ]]
+        Self {
+            checks,
+[[- if has "messaging" ]]
+            events: Arc::new(events::Unconfigured),
+[[- end ]]
+[[- if has "cors" ]]
+            cors_origins: Vec::new(),
+[[- end ]]
+        }
+[[- else ]]
+        Self { checks }
+[[- end ]]
+    }
+[[- if has "messaging" ]]
+
+    #[must_use]
+    pub fn with_events(mut self, events: Arc<dyn events::EventPublisher>) -> Self {
+        self.events = events;
+        self
+    }
+[[- end ]]
+[[- if has "cors" ]]
+
+    #[must_use]
+    pub fn with_cors_origins(mut self, origins: Vec<String>) -> Self {
+        self.cors_origins = origins;
+        self
+    }
+[[- end ]]
+}
+
+pub fn app(state: AppState) -> Router {
+[[- if has "cors" ]]
+    let origins: Vec<HeaderValue> = state
+        .cors_origins
+        .iter()
+        .filter_map(|origin| origin.parse().ok())
+        .collect();
+[[- end ]]
+    let router = Router::new()
+        .route("/health", get(health::live))
+        .route("/health/ready", get(health::ready))
+        .route("/api/v1/ping", get(ping));
+[[- if has "messaging" ]]
+    let router = router.route("/api/v1/events", post(events::publish));
+[[- end ]]
+[[- if has "metrics" ]]
+    let router = router
+        .route("/metrics", get(metrics::render))
+        .route_layer(axum::middleware::from_fn(metrics::track));
+[[- end ]]
+[[- if not (or (has "compression") (has "cors")) ]]
+    router.with_state(state).layer(TraceLayer::new_for_http())
+[[- else ]]
+    router
+        .with_state(state)
+        .layer(TraceLayer::new_for_http())
+[[- end ]]
+[[- if has "compression" ]]
+        .layer(CompressionLayer::new())
+[[- end ]]
+[[- if has "cors" ]]
+        .layer(
+            CorsLayer::new()
+                .allow_origin(origins)
+                .allow_methods(Any)
+                .allow_headers(Any),
+        )
+[[- end ]]
+}
+
+async fn ping() -> Json<Value> {
+    Json(json!({ "service": SERVICE_NAME, "status": "UP" }))
+}

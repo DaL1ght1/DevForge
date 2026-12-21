@@ -1,11 +1,77 @@
+schemaVersion: 2
 id: "go_Gin_Go_Modules"
 stableKey: "go_Gin_Go_Modules"
-name: "Go Gin API"
+name: "Gin"
 language: "GO"
 framework: "GIN"
 buildTool: "GO_MODULES"
-version: "1.0.0"
-description: "Gin API with Go modules and a health endpoint"
+version: "2.0.0"
+description: "Gin HTTP API with graceful shutdown, health checks and optional database, messaging and metrics"
+logo: "gin"
+
 variables:
-  - name: SERVICE_NAME
-    required: true
+  - name: GO_VERSION
+    label: Go version
+    options: ["1.23", "1.24"]
+    default: "1.24"
+
+features:
+  - id: database
+    label: Database
+    kind: choice
+    options:
+      - id: postgresql
+        label: PostgreSQL
+        description: database/sql with the pgx driver, configured by DATABASE_URL
+        dependencies:
+          - { artifact: github.com/jackc/pgx/v5, version: v5.7.1 }
+      - id: mysql
+        label: MySQL
+        description: database/sql with go-sql-driver/mysql, configured by DATABASE_URL
+        dependencies:
+          - { artifact: github.com/go-sql-driver/mysql, version: v1.8.1 }
+      - id: mongodb
+        label: MongoDB
+        description: Official MongoDB driver v2, configured by MONGODB_URI
+        dependencies:
+          - { artifact: go.mongodb.org/mongo-driver/v2, version: v2.0.0 }
+
+  - id: messaging
+    label: Messaging
+    kind: choice
+    options:
+      - id: kafka
+        label: Apache Kafka
+        description: kafka-go publisher behind POST /api/v1/events
+        dependencies:
+          - { artifact: github.com/segmentio/kafka-go, version: v0.4.47 }
+      - id: rabbitmq
+        label: RabbitMQ
+        description: AMQP publisher behind POST /api/v1/events
+        dependencies:
+          - { artifact: github.com/rabbitmq/amqp091-go, version: v1.10.0 }
+
+  - id: extras
+    label: Extras
+    kind: multi
+    options:
+      - id: metrics
+        label: Prometheus metrics
+        description: Request counter and latency histogram at /metrics
+        dependencies:
+          - { artifact: github.com/prometheus/client_golang, version: v1.20.5 }
+      - id: cors
+        label: CORS
+        description: Allowed origins from CORS_ALLOWED_ORIGINS
+        dependencies:
+          - { artifact: github.com/gin-contrib/cors, version: v1.7.2 }
+
+ci:
+  - name: minimal
+    features: {}
+  - name: postgresql-kafka
+    features: { database: [postgresql], messaging: [kafka], extras: [metrics, cors] }
+  - name: mysql-rabbitmq
+    features: { database: [mysql], messaging: [rabbitmq] }
+  - name: mongodb
+    features: { database: [mongodb], extras: [metrics] }

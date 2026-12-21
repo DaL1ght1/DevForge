@@ -9,6 +9,8 @@ import java.util.UUID;
 public record AppTemplateResponse(
     UUID id,
     String name,
+    String description,
+    String logo,
     TemplateLanguage language,
     TemplateFramework framework,
     BuildTool buildTool,

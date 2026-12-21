@@ -1,0 +1,140 @@
+[[- if has "messaging" -]]
+[[- if has "rabbitmq" ]]
+using System.Text;
+[[- end ]]
+using System.Text.Json;
+[[- if has "kafka" ]]
+using Confluent.Kafka;
+[[- else ]]
+using RabbitMQ.Client;
+[[- end ]]
+
+namespace [[ .ClassName ]].Events;
+
+public interface IEventPublisher
+{
+    Task PublishAsync(string key, string payload, CancellationToken cancellationToken);
+}
+
+public sealed record EventRequest(string? Key, JsonElement Payload);
+
+public static class EventEndpoints
+{
+    public static void MapEvents(this WebApplication app) => app.MapPost("/api/v1/events", PublishAsync);
+
+    private static async Task<IResult> PublishAsync(
+        EventRequest request, IEventPublisher events, ILoggerFactory loggers, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Key) || request.Key.Length > 200
+            || request.Payload.ValueKind == JsonValueKind.Undefined)
+        {
+            return Results.BadRequest(new { error = "Expected a JSON body with a non-empty key and a payload" });
+        }
+
+        try
+        {
+            await events.PublishAsync(request.Key, request.Payload.GetRawText(), cancellationToken);
+            return Results.Accepted();
+        }
+        catch (Exception error)
+        {
+            loggers.CreateLogger(typeof(EventEndpoints)).LogError(error, "Event could not be published");
+            return Results.Problem("Event could not be published", statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+    }
+}
+
+public static class EventsServiceCollectionExtensions
+{
+    public static IServiceCollection AddEvents(this IServiceCollection services, IConfiguration configuration)
+    {
+[[- if has "kafka" ]]
+        services.AddSingleton<IEventPublisher>(_ => new KafkaPublisher(
+            configuration["KAFKA_BOOTSTRAP_SERVERS"] ?? "localhost:9092",
+            configuration["KAFKA_TOPIC"] ?? [[ quote (print (kebab .ServiceName) "-events") ]]));
+[[- else ]]
+        services.AddSingleton<IEventPublisher>(_ => new RabbitPublisher(
+            configuration["RABBITMQ_URL"] ?? "amqp://guest:guest@localhost:5672/",
+            configuration["RABBITMQ_QUEUE"] ?? [[ quote (print (kebab .ServiceName) "-events") ]]));
+[[- end ]]
+        return services;
+    }
+}
+[[- if has "kafka" ]]
+
+public sealed class KafkaPublisher : IEventPublisher, IDisposable
+{
+    private readonly IProducer<string, string> producer;
+    private readonly string topic;
+
+    public KafkaPublisher(string bootstrapServers, string topic)
+    {
+        var config = new ProducerConfig
+        {
+            BootstrapServers = bootstrapServers,
+            EnableIdempotence = true,
+            MessageTimeoutMs = 10_000,
+        };
+        producer = new ProducerBuilder<string, string>(config).Build();
+        this.topic = topic;
+    }
+
+    public async Task PublishAsync(string key, string payload, CancellationToken cancellationToken)
+    {
+        await producer.ProduceAsync(topic, new Message<string, string> { Key = key, Value = payload }, cancellationToken);
+    }
+
+    public void Dispose()
+    {
+        producer.Flush(TimeSpan.FromSeconds(5));
+        producer.Dispose();
+    }
+}
+[[- else ]]
+
+public sealed class RabbitPublisher(string url, string queue) : IEventPublisher, IDisposable
+{
+    private readonly object gate = new();
+    private IConnection? connection;
+    private IModel? channel;
+
+    public Task PublishAsync(string key, string payload, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            var current = channel is { IsOpen: true } ? channel : Open();
+            var properties = current.CreateBasicProperties();
+            properties.Persistent = true;
+            properties.MessageId = key;
+            properties.ContentType = "application/json";
+            current.BasicPublish(string.Empty, queue, properties, Encoding.UTF8.GetBytes(payload));
+            current.WaitForConfirmsOrDie(TimeSpan.FromSeconds(5));
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private IModel Open()
+    {
+        connection?.Dispose();
+        var factory = new ConnectionFactory
+        {
+            Uri = new Uri(url),
+            RequestedConnectionTimeout = TimeSpan.FromSeconds(5),
+        };
+        connection = factory.CreateConnection();
+        var opened = connection.CreateModel();
+        opened.ConfirmSelect();
+        opened.QueueDeclare(queue, durable: true, exclusive: false, autoDelete: false, arguments: null);
+        channel = opened;
+        return opened;
+    }
+
+    public void Dispose()
+    {
+        channel?.Dispose();
+        connection?.Dispose();
+    }
+}
+[[- end ]]
+[[- end ]]

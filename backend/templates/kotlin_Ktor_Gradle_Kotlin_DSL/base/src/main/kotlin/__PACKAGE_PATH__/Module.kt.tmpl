@@ -1,0 +1,114 @@
+package [[ .PackageName ]]
+
+[[- if has "metrics" ]]
+
+import io.ktor.http.ContentType
+[[- end ]]
+import io.ktor.http.HttpStatusCode
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationStopped
+import io.ktor.server.application.install
+[[- if has "metrics" ]]
+import io.ktor.server.metrics.micrometer.MicrometerMetrics
+[[- end ]]
+[[- if has "compression" ]]
+import io.ktor.server.plugins.compression.Compression
+[[- end ]]
+import io.ktor.server.plugins.calllogging.CallLogging
+import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+[[- if has "cors" ]]
+import io.ktor.server.plugins.cors.routing.CORS
+[[- end ]]
+import io.ktor.server.plugins.statuspages.StatusPages
+[[- if has "messaging" ]]
+import io.ktor.server.request.receive
+[[- end ]]
+import io.ktor.server.response.respond
+[[- if has "metrics" ]]
+import io.ktor.server.response.respondText
+[[- end ]]
+import io.ktor.server.routing.get
+[[- if has "messaging" ]]
+import io.ktor.server.routing.post
+[[- end ]]
+import io.ktor.server.routing.routing
+[[- if has "metrics" ]]
+import io.micrometer.prometheusmetrics.PrometheusConfig
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
+[[- end ]]
+[[- if has "messaging" ]]
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import org.slf4j.LoggerFactory
+[[- end ]]
+[[- if has "messaging" ]]
+
+@Serializable
+data class EventRequest(val key: String? = null, val payload: JsonElement? = null)
+[[- end ]]
+
+fun Application.module(dependencies: Dependencies = Dependencies()) {
+[[- if has "metrics" ]]
+    val registry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
+    install(MicrometerMetrics) { this.registry = registry }
+[[- end ]]
+    install(ContentNegotiation) { json() }
+    install(CallLogging)
+[[- if has "compression" ]]
+    install(Compression)
+[[- end ]]
+[[- if has "cors" ]]
+    install(CORS) {
+        dependencies.corsOrigins.forEach { origin ->
+            val (scheme, host) = origin.split("://", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+            allowHost(host, schemes = listOf(scheme))
+        }
+        allowCredentials = true
+        allowNonSimpleContentTypes = true
+    }
+[[- end ]]
+    install(StatusPages) {
+        exception<Throwable> { call, cause ->
+            call.application.environment.log.error("Unhandled error", cause)
+            call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "Internal server error"))
+        }
+    }
+    monitor.subscribe(ApplicationStopped) {
+        dependencies.closeables.forEach { runCatching { it.close() } }
+    }
+[[- if has "messaging" ]]
+    val logger = LoggerFactory.getLogger("events")
+[[- end ]]
+
+    routing {
+        get("/health") { call.respond(mapOf("status" to "UP")) }
+        get("/health/ready") {
+            val readiness = checkReadiness(dependencies.checks)
+            val status = if (readiness.status == "UP") HttpStatusCode.OK else HttpStatusCode.ServiceUnavailable
+            call.respond(status, readiness)
+        }
+        get("/api/v1/ping") { call.respond(mapOf("service" to SERVICE_NAME, "status" to "UP")) }
+[[- if has "messaging" ]]
+        post("/api/v1/events") {
+            val request = runCatching { call.receive<EventRequest>() }.getOrNull()
+            val key = request?.key
+            val payload = request?.payload
+            if (key.isNullOrBlank() || key.length > 200 || payload == null) {
+                call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Expected a non-empty key and a payload"))
+                return@post
+            }
+            try {
+                dependencies.events.publish(key, payload.toString())
+                call.respond(HttpStatusCode.Accepted, mapOf("status" to "accepted"))
+            } catch (error: Exception) {
+                logger.error("Event could not be published", error)
+                call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to "Event could not be published"))
+            }
+        }
+[[- end ]]
+[[- if has "metrics" ]]
+        get("/metrics") { call.respondText(registry.scrape(), ContentType.parse("text/plain; version=0.0.4")) }
+[[- end ]]
+    }
+}

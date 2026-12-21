@@ -1,0 +1,50 @@
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+
+def test_ping_names_the_service(client: TestClient) -> None:
+    response = client.get("/api/v1/ping")
+
+    assert response.status_code == 200
+    assert response.json() == {"service": [[ quote .ServiceName ]], "status": "UP"}
+
+
+def test_liveness(client: TestClient) -> None:
+    assert client.get("/health").json() == {"status": "UP"}
+
+
+def test_readiness_reports_failing_dependencies(app: FastAPI, client: TestClient) -> None:
+    def broken() -> None:
+        raise ConnectionError("connection refused")
+
+    app.state.readiness = {"database": broken}
+    response = client.get("/health/ready")
+
+    assert response.status_code == 503
+    assert response.json()["dependencies"] == {"database": "connection refused"}
+
+
+def test_readiness_without_dependencies(app: FastAPI, client: TestClient) -> None:
+    app.state.readiness = {}
+    assert client.get("/health/ready").status_code == 200
+[[- if has "metrics" ]]
+
+
+def test_metrics_are_exposed(client: TestClient) -> None:
+    client.get("/api/v1/ping")
+    response = client.get("/metrics")
+
+    assert response.status_code == 200
+    assert "http_requests_total" in response.text
+[[- end ]]
+[[- if has "cors" ]]
+
+
+def test_cors_allows_the_configured_origin(client: TestClient) -> None:
+    response = client.options(
+        "/api/v1/ping",
+        headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "GET"},
+    )
+
+    assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
+[[- end ]]

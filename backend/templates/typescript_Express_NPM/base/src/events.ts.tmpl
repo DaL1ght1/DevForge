@@ -1,0 +1,101 @@
+[[- if has "messaging" -]]
+[[- if has "rabbitmq" ]]
+import amqp, { type ConfirmChannel } from "amqplib";
+[[- end ]]
+import { Router } from "express";
+[[- if has "kafka" ]]
+import { Kafka } from "kafkajs";
+[[- end ]]
+import { config } from "./config";
+
+export interface EventPublisher {
+  publish(key: string, payload: unknown): Promise<void>;
+  close(): Promise<void>;
+}
+
+export function eventsRouter(events: EventPublisher): Router {
+  const router = Router();
+
+  router.post("/events", async (req, res) => {
+    const { key, payload } = (req.body ?? {}) as { key?: unknown; payload?: unknown };
+    if (typeof key !== "string" || key.length === 0 || key.length > 200 || payload === undefined) {
+      res.status(400).json({ error: "Expected a JSON body with a non-empty string key and a payload" });
+      return;
+    }
+    try {
+      await events.publish(key, payload);
+      res.status(202).json({ status: "accepted" });
+    } catch (error) {
+      console.error("event could not be published", error);
+      res.status(503).json({ error: "Event could not be published" });
+    }
+  });
+
+  return router;
+}
+[[- if has "kafka" ]]
+
+export function createEventPublisher(): EventPublisher {
+  const kafka = new Kafka({ clientId: config.serviceName, brokers: config.kafkaBrokers });
+  const producer = kafka.producer({ idempotent: true, maxInFlightRequests: 1 });
+  let connecting: Promise<void> | undefined;
+  const ready = () =>
+    (connecting ??= producer.connect().catch((error: unknown) => {
+      connecting = undefined;
+      throw error;
+    }));
+
+  return {
+    async publish(key, payload) {
+      await ready();
+      await producer.send({
+        topic: config.kafkaTopic,
+        messages: [{ key, value: JSON.stringify(payload) }],
+      });
+    },
+    async close() {
+      if (connecting) await producer.disconnect();
+    },
+  };
+}
+[[- else ]]
+
+export function createEventPublisher(): EventPublisher {
+  let connection: Awaited<ReturnType<typeof amqp.connect>> | undefined;
+  let channel: Promise<ConfirmChannel> | undefined;
+
+  const open = async (): Promise<ConfirmChannel> => {
+    const opened = await amqp.connect(config.rabbitmqUrl);
+    opened.on("error", (error: unknown) => console.error("RabbitMQ connection error", error));
+    opened.on("close", () => {
+      connection = undefined;
+      channel = undefined;
+    });
+    connection = opened;
+    const confirmChannel = await opened.createConfirmChannel();
+    await confirmChannel.assertQueue(config.rabbitmqQueue, { durable: true });
+    return confirmChannel;
+  };
+  const ready = () =>
+    (channel ??= open().catch((error: unknown) => {
+      channel = undefined;
+      throw error;
+    }));
+
+  return {
+    async publish(key, payload) {
+      const confirmChannel = await ready();
+      confirmChannel.sendToQueue(config.rabbitmqQueue, Buffer.from(JSON.stringify(payload)), {
+        persistent: true,
+        messageId: key,
+        contentType: "application/json",
+      });
+      await confirmChannel.waitForConfirms();
+    },
+    async close() {
+      await connection?.close();
+    },
+  };
+}
+[[- end ]]
+[[- end ]]

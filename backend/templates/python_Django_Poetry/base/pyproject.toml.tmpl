@@ -1,0 +1,34 @@
+[project]
+name = "[[ .ServiceName ]]"
+version = "0.1.0"
+description = [[ quote .Description ]]
+requires-python = ">=[[ .Vars.PYTHON_VERSION ]],<4.0"
+dependencies = [
+    "django==5.1.4",
+    "gunicorn==23.0.0",
+[[- range .Dependencies ]]
+[[- if ne .Scope "dev" ]]
+    "[[ .Artifact ]]==[[ .Version ]]",
+[[- end ]]
+[[- end ]]
+]
+
+[tool.poetry]
+package-mode = false
+
+[tool.poetry.group.dev.dependencies]
+pytest = "8.3.4"
+pytest-django = "4.9.0"
+ruff = "0.8.4"
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "[[ if eq .Vars.PYTHON_VERSION "3.13" ]]py313[[ else ]]py312[[ end ]]"
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "UP"]

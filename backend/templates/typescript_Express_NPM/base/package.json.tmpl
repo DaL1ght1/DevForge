@@ -1,0 +1,39 @@
+{
+  "name": [[ quote .ServiceName ]],
+  "version": "0.1.0",
+  "private": true,
+  "description": [[ quote .Description ]],
+  "main": "dist/server.js",
+  "engines": {
+    "node": ">=[[ .Vars.NODE_VERSION ]]"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+[[- range .Dependencies ]]
+[[- if ne .Scope "dev" ]]
+    [[ quote .Artifact ]]: [[ quote .Version ]],
+[[- end ]]
+[[- end ]]
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+[[- range .Dependencies ]]
+[[- if eq .Scope "dev" ]]
+    [[ quote .Artifact ]]: [[ quote .Version ]],
+[[- end ]]
+[[- end ]]
+    "@types/express": "^5.0.0",
+    "@types/node": "^[[ .Vars.NODE_VERSION ]].0.0",
+    "@types/supertest": "^6.0.2",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

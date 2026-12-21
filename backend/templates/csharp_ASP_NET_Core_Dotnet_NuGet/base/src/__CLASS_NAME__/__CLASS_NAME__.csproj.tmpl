@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net[[ .Vars.DOTNET_VERSION ]]</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>[[ .ClassName ]]</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+[[- if .Dependencies ]]
+
+  <ItemGroup>
+[[- range .Dependencies ]]
+    <PackageReference Include="[[ .Artifact ]]" Version="[[ .Version ]]" />
+[[- end ]]
+  </ItemGroup>
+[[- end ]]
+
+</Project>

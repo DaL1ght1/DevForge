@@ -1,0 +1,16 @@
+<?php
+
+[[- if has "messaging" ]]
+
+use App\Http\Controllers\EventController;
+[[- end ]]
+use App\Http\Controllers\HealthController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/health', [HealthController::class, 'live']);
+Route::get('/health/ready', [HealthController::class, 'ready']);
+
+Route::get('/api/v1/ping', fn () => ['service' => [[ quote .ServiceName ]], 'status' => 'UP']);
+[[- if has "messaging" ]]
+Route::post('/api/v1/events', [EventController::class, 'publish']);
+[[- end ]]

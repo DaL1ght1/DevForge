@@ -1,0 +1,46 @@
+[[- if has "messaging" -]]
+package main
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"testing"
+)
+
+type recordingPublisher struct {
+	keys []string
+	err  error
+}
+
+func (p *recordingPublisher) Publish(_ context.Context, key string, _ []byte) error {
+	p.keys = append(p.keys, key)
+	return p.err
+}
+
+func (p *recordingPublisher) Close() error { return nil }
+
+func TestPublishEvent(t *testing.T) {
+	events := &recordingPublisher{}
+	res := serve(dependencies{events: events}, http.MethodPost, "/api/v1/events", `{"key":"order-1","payload":{"total":42}}`)
+
+	if res.Code != http.StatusAccepted || len(events.keys) != 1 || events.keys[0] != "order-1" {
+		t.Fatalf("status = %d, keys = %v", res.Code, events.keys)
+	}
+}
+
+func TestPublishEventRejectsInvalidBodies(t *testing.T) {
+	res := serve(dependencies{events: &recordingPublisher{}}, http.MethodPost, "/api/v1/events", `{"payload":{}}`)
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", res.Code)
+	}
+}
+
+func TestPublishEventReportsBrokerFailures(t *testing.T) {
+	events := &recordingPublisher{err: errors.New("broker unavailable")}
+	res := serve(dependencies{events: events}, http.MethodPost, "/api/v1/events", `{"key":"k","payload":1}`)
+	if res.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", res.Code)
+	}
+}
+[[- end ]]

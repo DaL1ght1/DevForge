@@ -1,0 +1,125 @@
+import type { INestApplication } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import request from "supertest";
+import { AppModule } from "../src/app.module";
+[[- if has "messaging" ]]
+import { EVENT_PUBLISHER, type EventPublisher } from "../src/events/event-publisher";
+[[- end ]]
+import { ReadinessRegistry } from "../src/health/readiness.registry";
+import { configureApp } from "../src/setup";
+
+describe("app", () => {
+  let app: INestApplication;
+[[- if has "messaging" ]]
+  let published: [string, unknown][];
+  let failing: boolean;
+[[- end ]]
+
+  beforeEach(async () => {
+[[- if has "messaging" ]]
+    published = [];
+    failing = false;
+    const events: EventPublisher = {
+      publish: async (key, payload) => {
+        if (failing) throw new Error("broker unavailable");
+        published.push([key, payload]);
+      },
+    };
+[[- end ]]
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+[[- if has "messaging" ]]
+      .overrideProvider(EVENT_PUBLISHER)
+      .useValue(events)
+[[- end ]]
+      .compile();
+    app = configureApp(moduleRef.createNestApplication());
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it("names the service on ping", async () => {
+    const res = await request(app.getHttpServer()).get("/api/v1/ping");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ service: [[ quote .ServiceName ]], status: "UP" });
+  });
+
+  it("is ready when every dependency answers", async () => {
+    app.get(ReadinessRegistry).register("database", () => Promise.resolve());
+
+    const res = await request(app.getHttpServer()).get("/health/ready");
+
+    expect(res.status).toBe(200);
+  });
+
+  it("reports failing dependencies as not ready", async () => {
+    app
+      .get(ReadinessRegistry)
+      .register("database", () => Promise.reject(new Error("connection refused")));
+
+    const res = await request(app.getHttpServer()).get("/health/ready");
+
+    expect(res.status).toBe(503);
+    expect(res.body.dependencies).toEqual({ database: "connection refused" });
+  });
+[[- if has "messaging" ]]
+
+  it("publishes valid events", async () => {
+    const res = await request(app.getHttpServer())
+      .post("/api/v1/events")
+      .send({ key: "order-1", payload: { total: 42 } });
+
+    expect(res.status).toBe(202);
+    expect(published).toEqual([
+      ["order-1", { total: 42 }],
+    ]);
+  });
+
+  it("rejects events without a key", async () => {
+    const res = await request(app.getHttpServer()).post("/api/v1/events").send({ payload: {} });
+
+    expect(res.status).toBe(400);
+  });
+
+  it("reports broker failures", async () => {
+    failing = true;
+    const res = await request(app.getHttpServer())
+      .post("/api/v1/events")
+      .send({ key: "k", payload: 1 });
+
+    expect(res.status).toBe(503);
+  });
+[[- end ]]
+[[- if has "metrics" ]]
+
+  it("exposes request metrics", async () => {
+    await request(app.getHttpServer()).get("/api/v1/ping");
+    const res = await request(app.getHttpServer()).get("/metrics");
+
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('route="/api/v1/ping"');
+  });
+[[- end ]]
+[[- if has "cors" ]]
+
+  it("allows the configured origin", async () => {
+    const res = await request(app.getHttpServer())
+      .options("/api/v1/ping")
+      .set("Origin", "http://localhost:3000")
+      .set("Access-Control-Request-Method", "GET");
+
+    expect(res.headers["access-control-allow-origin"]).toBe("http://localhost:3000");
+  });
+[[- end ]]
+[[- if has "helmet" ]]
+
+  it("sends security headers", async () => {
+    const res = await request(app.getHttpServer()).get("/health");
+
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+  });
+[[- end ]]
+});

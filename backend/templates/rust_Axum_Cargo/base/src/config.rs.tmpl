@@ -1,0 +1,71 @@
+use std::env;
+[[- if has "postgresql" ]]
+
+const DEFAULT_DATABASE_URL: &str = "postgres://app:app@localhost:5432/[[ snake .ServiceName ]]";
+[[- else if has "mysql" ]]
+
+const DEFAULT_DATABASE_URL: &str = "mysql://app:app@localhost:3306/[[ snake .ServiceName ]]";
+[[- else if has "mongodb" ]]
+
+const DEFAULT_DATABASE_URL: &str = "mongodb://localhost:27017/[[ snake .ServiceName ]]";
+[[- end ]]
+[[- if has "kafka" ]]
+const DEFAULT_KAFKA_TOPIC: &str = "[[ kebab .ServiceName ]]-events";
+[[- end ]]
+[[- if has "rabbitmq" ]]
+const DEFAULT_RABBITMQ_QUEUE: &str = "[[ kebab .ServiceName ]]-events";
+[[- end ]]
+
+fn var(name: &str, fallback: &str) -> String {
+    env::var(name)
+        .ok()
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| fallback.to_string())
+}
+
+#[derive(Clone, Debug)]
+pub struct Config {
+    pub port: u16,
+[[- if has "database" ]]
+    pub database_url: String,
+[[- end ]]
+[[- if has "kafka" ]]
+    pub kafka_bootstrap_servers: String,
+    pub kafka_topic: String,
+[[- end ]]
+[[- if has "rabbitmq" ]]
+    pub rabbitmq_url: String,
+    pub rabbitmq_queue: String,
+[[- end ]]
+[[- if has "cors" ]]
+    pub cors_origins: Vec<String>,
+[[- end ]]
+}
+
+impl Config {
+    pub fn from_env() -> Self {
+        Self {
+            port: var("PORT", "8080").parse().unwrap_or(8080),
+[[- if has "mongodb" ]]
+            database_url: var("MONGODB_URI", DEFAULT_DATABASE_URL),
+[[- else if has "database" ]]
+            database_url: var("DATABASE_URL", DEFAULT_DATABASE_URL),
+[[- end ]]
+[[- if has "kafka" ]]
+            kafka_bootstrap_servers: var("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
+            kafka_topic: var("KAFKA_TOPIC", DEFAULT_KAFKA_TOPIC),
+[[- end ]]
+[[- if has "rabbitmq" ]]
+            rabbitmq_url: var("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/%2f"),
+            rabbitmq_queue: var("RABBITMQ_QUEUE", DEFAULT_RABBITMQ_QUEUE),
+[[- end ]]
+[[- if has "cors" ]]
+            cors_origins: var("CORS_ALLOWED_ORIGINS", "http://localhost:3000")
+                .split(',')
+                .map(|origin| origin.trim().to_string())
+                .filter(|origin| !origin.is_empty())
+                .collect(),
+[[- end ]]
+        }
+    }
+}

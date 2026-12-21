@@ -1,0 +1,70 @@
+[[- if or (has "postgresql") (has "mysql") -]]
+use std::time::Duration;
+
+[[ if has "postgresql" ]]use sqlx::postgres::{PgPool as Pool, PgPoolOptions as PoolOptions};[[ else ]]use sqlx::mysql::{MySqlPool as Pool, MySqlPoolOptions as PoolOptions};[[ end ]]
+
+#[derive(Clone)]
+pub struct Database {
+    pub pool: Pool,
+}
+
+impl Database {
+    pub async fn connect(url: &str) -> Result<Self, sqlx::Error> {
+        let pool = PoolOptions::new()
+            .max_connections(10)
+            .acquire_timeout(Duration::from_secs(3))
+            .connect_lazy(url)?;
+        Ok(Self { pool })
+    }
+
+    pub async fn ping(&self) -> Result<(), String> {
+        sqlx::query("SELECT 1")
+            .execute(&self.pool)
+            .await
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn close(&self) {
+        self.pool.close().await;
+    }
+}
+[[- else if has "mongodb" -]]
+use std::time::Duration;
+
+use mongodb::{bson::doc, options::ClientOptions, Client};
+
+#[derive(Clone)]
+pub struct Database {
+    pub client: Client,
+}
+
+impl Database {
+    pub async fn connect(uri: &str) -> Result<Self, mongodb::error::Error> {
+        let mut options = ClientOptions::parse(uri).await?;
+        options.server_selection_timeout = Some(Duration::from_secs(3));
+        Ok(Self {
+            client: Client::with_options(options)?,
+        })
+    }
+
+    pub fn db(&self) -> mongodb::Database {
+        self.client
+            .default_database()
+            .unwrap_or_else(|| self.client.database([[ quote (snake .ServiceName) ]]))
+    }
+
+    pub async fn ping(&self) -> Result<(), String> {
+        self.client
+            .database("admin")
+            .run_command(doc! { "ping": 1 })
+            .await
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+
+    pub async fn close(&self) {
+        self.client.clone().shutdown().await;
+    }
+}
+[[- end ]]

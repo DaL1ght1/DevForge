@@ -1,0 +1,36 @@
+[[- if has "messaging" -]]
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+type eventPublisher interface {
+	Publish(ctx context.Context, key string, payload []byte) error
+	Close() error
+}
+
+type eventRequest struct {
+	Key     string          `json:"key" binding:"required"`
+	Payload json.RawMessage `json:"payload" binding:"required"`
+}
+
+func publishEvent(events eventPublisher) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req eventRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		if err := events.Publish(c.Request.Context(), req.Key, req.Payload); err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "event could not be published"})
+			return
+		}
+		c.Status(http.StatusAccepted)
+	}
+}
+[[- end ]]

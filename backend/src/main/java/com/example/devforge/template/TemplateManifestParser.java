@@ -29,6 +29,7 @@ public class TemplateManifestParser {
 
   public static final Pattern FEATURE_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{0,49}$");
 
+  private static final Pattern LOGO = Pattern.compile("^[a-z0-9][a-z0-9-]{0,29}$");
   private static final Pattern VARIABLE_NAME = Pattern.compile("^[A-Z][A-Z0-9_]{0,49}$");
   private static final Set<String> DEPENDENCY_SCOPES =
       Set.of(
@@ -64,8 +65,17 @@ public class TemplateManifestParser {
         enumValue(TemplateFramework.class, required(raw, "framework")),
         enumValue(BuildTool.class, required(raw, "buildTool", "build_tool")),
         optional(raw, "description"),
+        logo(optional(raw, "logo")),
         variables(raw.get("variables")),
         features);
+  }
+
+  private static String logo(String value) {
+    if (value != null && !LOGO.matcher(value).matches()) {
+      throw new InvalidTemplateManifestException(
+          "logo must be a lowercase key like spring or fastapi");
+    }
+    return value;
   }
 
   private static int schemaVersion(Object value) {

@@ -1,11 +1,72 @@
+schemaVersion: 2
 id: "python_Django_Poetry"
 stableKey: "python_Django_Poetry"
-name: "Django Poetry"
+name: "Django · Poetry"
 language: "PYTHON"
 framework: "DJANGO"
 buildTool: "POETRY"
-version: "1.0.0"
-description: "Django service with Poetry dependency management"
+version: "2.0.0"
+description: "Django 5 JSON API on Gunicorn with health checks and optional database, messaging and metrics"
+logo: "django"
+
 variables:
-  - name: SERVICE_NAME
-    required: true
+  - name: PYTHON_VERSION
+    label: Python version
+    options: ["3.12", "3.13"]
+    default: "3.12"
+
+features:
+  - id: database
+    label: Database
+    kind: choice
+    options:
+      - id: postgresql
+        label: PostgreSQL
+        description: Django ORM on psycopg 3, configured by DATABASE_URL (SQLite otherwise)
+        dependencies:
+          - { artifact: "psycopg[binary]", version: "3.2.3" }
+      - id: mysql
+        label: MySQL
+        description: Django ORM on PyMySQL, configured by DATABASE_URL (SQLite otherwise)
+        dependencies:
+          - { artifact: "pymysql", version: "1.1.1" }
+
+  - id: messaging
+    label: Messaging
+    kind: choice
+    options:
+      - id: kafka
+        label: Apache Kafka
+        description: confluent-kafka producer behind POST /api/v1/events
+        dependencies:
+          - { artifact: "confluent-kafka", version: "2.6.1" }
+      - id: rabbitmq
+        label: RabbitMQ
+        description: pika publisher with confirms behind POST /api/v1/events
+        dependencies:
+          - { artifact: "pika", version: "1.3.2" }
+
+  - id: extras
+    label: Extras
+    kind: multi
+    options:
+      - id: metrics
+        label: Prometheus metrics
+        description: django-prometheus request and database metrics at /metrics
+        dependencies:
+          - { artifact: "django-prometheus", version: "2.3.1" }
+      - id: cors
+        label: CORS
+        description: django-cors-headers, origins from CORS_ALLOWED_ORIGINS
+        dependencies:
+          - { artifact: "django-cors-headers", version: "4.6.0" }
+
+ci:
+  - name: minimal
+    features: {}
+  - name: postgresql-kafka
+    features: { database: [postgresql], messaging: [kafka], extras: [metrics, cors] }
+  - name: mysql-rabbitmq
+    features: { database: [mysql], messaging: [rabbitmq] }
+  - name: metrics
+    features: { extras: [metrics] }

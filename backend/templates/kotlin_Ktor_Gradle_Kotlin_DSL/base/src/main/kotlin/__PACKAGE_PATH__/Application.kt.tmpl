@@ -1,0 +1,12 @@
+package [[ .PackageName ]]
+
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.netty.Netty
+
+const val SERVICE_NAME = [[ quote .ServiceName ]]
+
+fun main() {
+    val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
+    val dependencies = Dependencies.fromEnvironment()
+    embeddedServer(Netty, port = port) { module(dependencies) }.start(wait = true)
+}

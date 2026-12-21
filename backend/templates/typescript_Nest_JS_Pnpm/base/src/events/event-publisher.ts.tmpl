@@ -1,0 +1,7 @@
+[[- if has "messaging" -]]
+export const EVENT_PUBLISHER = Symbol("EVENT_PUBLISHER");
+
+export interface EventPublisher {
+  publish(key: string, payload: unknown): Promise<void>;
+}
+[[- end ]]

@@ -1,0 +1,161 @@
+[[ if has "messaging" -]]
+use std::sync::{Arc, Mutex};
+
+[[ end -]]
+use axum::{
+    body::Body,
+    http::{Request, StatusCode},
+    Router,
+};
+use http_body_util::BodyExt;
+use serde_json::Value;
+use tower::ServiceExt;
+
+[[ if has "messaging" -]]
+use [[ snake .ServiceName ]]::events::{EventPublisher, PublishFuture};
+[[ end -]]
+use [[ snake .ServiceName ]]::{app, AppState, ReadinessCheck};
+[[- if has "messaging" ]]
+
+#[derive(Default)]
+struct Recording {
+    keys: Mutex<Vec<String>>,
+    fail: bool,
+}
+
+impl EventPublisher for Recording {
+    fn publish<'a>(&'a self, key: &'a str, _payload: Vec<u8>) -> PublishFuture<'a> {
+        Box::pin(async move {
+            if self.fail {
+                return Err("broker unavailable".to_string());
+            }
+            self.keys.lock().unwrap().push(key.to_string());
+            Ok(())
+        })
+    }
+}
+[[- end ]]
+
+fn state(checks: Vec<ReadinessCheck>) -> AppState {
+[[- if and (has "messaging") (has "cors") ]]
+    AppState::new(checks)
+        .with_events(Arc::new(Recording::default()))
+        .with_cors_origins(vec!["http://localhost:3000".to_string()])
+[[- else if has "messaging" ]]
+    AppState::new(checks).with_events(Arc::new(Recording::default()))
+[[- else if has "cors" ]]
+    AppState::new(checks).with_cors_origins(vec!["http://localhost:3000".to_string()])
+[[- else ]]
+    AppState::new(checks)
+[[- end ]]
+}
+
+async fn call(router: Router, request: Request<Body>) -> (StatusCode, String) {
+    let response = router.oneshot(request).await.unwrap();
+    let status = response.status();
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8(body.to_vec()).unwrap())
+}
+
+fn get(uri: &str) -> Request<Body> {
+    Request::get(uri).body(Body::empty()).unwrap()
+}
+
+#[tokio::test]
+async fn ping_names_the_service() {
+    let (status, body) = call(app(state(vec![])), get("/api/v1/ping")).await;
+
+    assert_eq!(status, StatusCode::OK);
+    let body: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(body["service"], [[ quote .ServiceName ]]);
+}
+
+#[tokio::test]
+async fn ready_without_dependencies() {
+    let (status, _) = call(app(state(vec![])), get("/health/ready")).await;
+
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn ready_reports_failing_dependencies() {
+    let down = ReadinessCheck::new("database", || async {
+        Err("connection refused".to_string())
+    });
+    let (status, body) = call(app(state(vec![down])), get("/health/ready")).await;
+
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    let body: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(body["dependencies"]["database"], "connection refused");
+}
+[[- if has "messaging" ]]
+
+fn post_event(json: &str) -> Request<Body> {
+    Request::post("/api/v1/events")
+        .header("content-type", "application/json")
+        .body(Body::from(json.to_string()))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn publishes_events() {
+    let events = Arc::new(Recording::default());
+    let router = app(state(vec![]).with_events(events.clone()));
+    let request = post_event(r#"{"key":"order-1","payload":{"total":42}}"#);
+
+    let (status, _) = call(router, request).await;
+
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(*events.keys.lock().unwrap(), vec!["order-1".to_string()]);
+}
+
+#[tokio::test]
+async fn rejects_empty_keys() {
+    let request = post_event(r#"{"key":"","payload":1}"#);
+
+    let (status, _) = call(app(state(vec![])), request).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn reports_broker_failures() {
+    let failing = Arc::new(Recording {
+        fail: true,
+        ..Recording::default()
+    });
+    let request = post_event(r#"{"key":"k","payload":1}"#);
+
+    let (status, _) = call(app(state(vec![]).with_events(failing)), request).await;
+
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+}
+[[- end ]]
+[[- if has "metrics" ]]
+
+#[tokio::test]
+async fn exposes_request_metrics() {
+    let router = app(state(vec![]));
+    call(router.clone(), get("/api/v1/ping")).await;
+    let (status, body) = call(router, get("/metrics")).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("route=\"/api/v1/ping\""), "{body}");
+}
+[[- end ]]
+[[- if has "cors" ]]
+
+#[tokio::test]
+async fn allows_the_configured_origin() {
+    let request = Request::get("/api/v1/ping")
+        .header("origin", "http://localhost:3000")
+        .body(Body::empty())
+        .unwrap();
+    let response = app(state(vec![])).oneshot(request).await.unwrap();
+
+    assert_eq!(
+        response.headers()["access-control-allow-origin"],
+        "http://localhost:3000"
+    );
+}
+[[- end ]]

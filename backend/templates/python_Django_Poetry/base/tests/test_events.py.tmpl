@@ -1,0 +1,55 @@
+[[- if has "messaging" -]]
+import pytest
+from django.test import Client
+
+from api import events
+
+
+class RecordingPublisher:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.messages: list[tuple[str, bytes]] = []
+        self.error = error
+
+    def publish(self, key: str, payload: bytes) -> None:
+        if self.error:
+            raise self.error
+        self.messages.append((key, payload))
+
+
+@pytest.fixture
+def client() -> Client:
+    return Client()
+
+
+def test_publishes_events(client: Client, monkeypatch) -> None:
+    publisher = RecordingPublisher()
+    monkeypatch.setattr(events, "publisher", lambda: publisher)
+
+    response = client.post(
+        "/api/v1/events",
+        {"key": "order-1", "payload": {"total": 42}},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 202
+    assert publisher.messages == [("order-1", b'{"total": 42}')]
+
+
+def test_rejects_events_without_a_key(client: Client, monkeypatch) -> None:
+    monkeypatch.setattr(events, "publisher", lambda: RecordingPublisher())
+
+    response = client.post("/api/v1/events", {"payload": {}}, content_type="application/json")
+
+    assert response.status_code == 400
+
+
+def test_reports_broker_failures(client: Client, monkeypatch) -> None:
+    failing = RecordingPublisher(ConnectionError("broker unavailable"))
+    monkeypatch.setattr(events, "publisher", lambda: failing)
+
+    response = client.post(
+        "/api/v1/events", {"key": "k", "payload": 1}, content_type="application/json"
+    )
+
+    assert response.status_code == 503
+[[- end ]]

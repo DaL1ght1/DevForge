@@ -1,0 +1,126 @@
+package [[ .PackageName ]]
+
+import io.ktor.client.request.get
+[[- if has "cors" ]]
+import io.ktor.client.request.header
+[[- end ]]
+[[- if has "messaging" ]]
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+[[- end ]]
+import io.ktor.client.statement.bodyAsText
+[[- if has "messaging" ]]
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+[[- end ]]
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.testing.testApplication
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class ApplicationTest {
+    private fun app(dependencies: Dependencies, block: suspend io.ktor.server.testing.ApplicationTestBuilder.() -> Unit) =
+        testApplication {
+            application { module(dependencies) }
+            block()
+        }
+
+    @Test
+    fun pingNamesTheService() = app(Dependencies()) {
+        val response = client.get("/api/v1/ping")
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertTrue(response.bodyAsText().contains(SERVICE_NAME))
+    }
+
+    @Test
+    fun readyWithoutDependencies() = app(Dependencies()) {
+        assertEquals(HttpStatusCode.OK, client.get("/health/ready").status)
+    }
+
+    @Test
+    fun readinessReportsFailingDependencies() = app(
+        Dependencies(checks = listOf(ReadinessCheck("database") { error("connection refused") })),
+    ) {
+        val response = client.get("/health/ready")
+
+        assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
+        assertTrue(response.bodyAsText().contains("connection refused"))
+    }
+[[- if has "messaging" ]]
+
+    private class Recording(private val fail: Boolean = false) : EventPublisher {
+        val messages = mutableListOf<Pair<String, String>>()
+
+        override suspend fun publish(key: String, payload: String) {
+            if (fail) error("broker unavailable")
+            messages += key to payload
+        }
+    }
+
+    @Test
+    fun publishesEvents() {
+        val events = Recording()
+        app(Dependencies(events = events)) {
+            val response = client.post("/api/v1/events") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"key":"order-1","payload":{"total":42}}""")
+            }
+
+            assertEquals(HttpStatusCode.Accepted, response.status)
+            assertEquals(listOf("order-1" to """{"total":42}"""), events.messages)
+        }
+    }
+
+    @Test
+    fun rejectsEventsWithoutAKey() = app(Dependencies(events = Recording())) {
+        val response = client.post("/api/v1/events") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"payload":{}}""")
+        }
+
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+    }
+
+    @Test
+    fun reportsBrokerFailures() = app(Dependencies(events = Recording(fail = true))) {
+        val response = client.post("/api/v1/events") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"key":"k","payload":1}""")
+        }
+
+        assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
+    }
+[[- end ]]
+[[- if has "metrics" ]]
+
+    @Test
+    fun exposesRequestMetrics() = app(Dependencies()) {
+        client.get("/api/v1/ping")
+        val metrics = client.get("/metrics").bodyAsText()
+
+        assertTrue(metrics.contains("ktor_http_server_requests"), metrics)
+    }
+[[- end ]]
+[[- if has "cors" ]]
+
+    @Test
+    fun allowsTheConfiguredOrigin() = app(Dependencies(corsOrigins = listOf("http://localhost:3000"))) {
+        val response = client.get("/api/v1/ping") { header("Origin", "http://localhost:3000") }
+
+        assertEquals("http://localhost:3000", response.headers["Access-Control-Allow-Origin"])
+    }
+[[- end ]]
+[[- if or (has "postgresql") (has "mysql") ]]
+
+    @Test
+    fun convertsDatabaseUrls() {
+        val (url, user, password) = Database.jdbc("postgres://app:s%40cret@db:5432/orders")
+
+        assertEquals("jdbc:postgresql://db:5432/orders", url)
+        assertEquals("app", user)
+        assertEquals("s@cret", password)
+    }
+[[- end ]]
+}

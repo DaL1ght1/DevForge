@@ -7,6 +7,7 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import { ErrorAlert } from "@/components/common/ErrorAlert";
 import { EmptyState } from "@/components/common/EmptyState";
 import { Page, PageHeader } from "@/components/layout/PageHeader";
+import { StackMark } from "@/components/services/StackMark";
 import { ServicePreview } from "@/components/services/ServicePreview";
 import { TemplateOptionsForm } from "@/components/services/TemplateOptionsForm";
 import { Button, buttonClasses } from "@/components/ui/Button";
@@ -338,6 +339,19 @@ export default function NewServicePage() {
               options={buildTools}
               onChange={setBuildTool}
             />
+            {template && (
+              <div className="flex items-start gap-3 rounded-lg border border-line bg-panel p-3">
+                <StackMark logo={template.logo} name={template.name} />
+                <div className="min-w-0">
+                  <p className="font-medium text-ink">{template.name}</p>
+                  {template.description && (
+                    <p className="mt-0.5 text-sm text-ink-2">
+                      {template.description}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
           </Section>
 
           <Section index={2} title="Name">

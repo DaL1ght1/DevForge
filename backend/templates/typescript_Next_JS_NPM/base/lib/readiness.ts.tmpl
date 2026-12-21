@@ -1,0 +1,44 @@
+[[- if has "database" ]]
+import { database } from "./database";
+
+[[ end -]]
+export interface ReadinessCheck {
+  name: string;
+  check: () => Promise<void>;
+}
+
+const CHECK_TIMEOUT_MS = 2000;
+
+function withTimeout(task: Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms);
+  });
+  return Promise.race([task, timeout]).finally(() => clearTimeout(timer));
+}
+
+export function readinessChecks(): ReadinessCheck[] {
+[[- if has "database" ]]
+  return [{ name: "database", check: () => database().ping() }];
+[[- else ]]
+  return [];
+[[- end ]]
+}
+
+export async function checkReadiness(checks: ReadinessCheck[]): Promise<Response> {
+  const results = await Promise.all(
+    checks.map(async ({ name, check }) => {
+      try {
+        await withTimeout(check(), CHECK_TIMEOUT_MS);
+        return [name, "UP"] as const;
+      } catch (error) {
+        return [name, error instanceof Error ? error.message : String(error)] as const;
+      }
+    }),
+  );
+  const healthy = results.every(([, status]) => status === "UP");
+  return Response.json(
+    { status: healthy ? "UP" : "DOWN", dependencies: Object.fromEntries(results) },
+    { status: healthy ? 200 : 503 },
+  );
+}

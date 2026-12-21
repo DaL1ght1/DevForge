@@ -20,13 +20,14 @@ Every template **must** contain a `template.yaml` file with this format:
 
 ```yaml
 id: "optional-manifest-id"
-name: "Human-readable template name"
+name: "FastAPI · Poetry"
 stableKey: "python_FastAPI_Poetry"
 language: "PYTHON"
 framework: "FASTAPI"
 buildTool: "POETRY"
 version: "2.0.0"
 description: "Short description of the generated project"
+logo: "fastapi"
 
 variables:
   - name: PYTHON_VERSION
@@ -42,7 +43,9 @@ Database, messaging and other optional parts are declared as `features` (see [Sc
 - `stableKey` must exactly match the template folder name.
 - `language`, `framework`, and `buildTool` must use values supported by the backend enums.
 - `version` must use a meaningful template version such as `1.0.0`.
-- Keep the display `name` at 20 characters or fewer.
+- Keep the display `name` at 20 characters or fewer, written as `Framework · build tool`.
+- Keep `description` to one sentence of at most 300 characters.
+- `logo` is optional: a lowercase key (letters, digits, hyphens) the frontend maps to a badge, for example `spring`, `fastapi` or `nextjs`.
 - Use unique folder names and stable keys.
 - Keep variable names consistent with the files in the template.
 - Do not put passwords, tokens, API keys, or other secrets in a template.

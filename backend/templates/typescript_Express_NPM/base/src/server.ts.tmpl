@@ -1,0 +1,41 @@
+import { createApp, type Dependencies } from "./app";
+import { config } from "./config";
+[[- if has "database" ]]
+import { createDatabase } from "./database";
+[[- end ]]
+[[- if has "messaging" ]]
+import { createEventPublisher } from "./events";
+[[- end ]]
+
+const closers: Array<() => Promise<void>> = [];
+const deps: Dependencies = {
+  checks: [],
+[[- if has "messaging" ]]
+  events: createEventPublisher(),
+[[- end ]]
+};
+[[- if has "database" ]]
+
+const database = createDatabase(config.databaseUrl);
+deps.checks.push({ name: "database", check: () => database.ping() });
+closers.push(() => database.close());
+[[- end ]]
+[[- if has "messaging" ]]
+closers.push(() => deps.events.close());
+[[- end ]]
+
+const server = createApp(deps).listen(config.port, () => {
+  console.log(`${config.serviceName} listening on port ${config.port}`);
+});
+
+function shutdown(signal: string): void {
+  console.log(`${signal} received, shutting down`);
+  setTimeout(() => process.exit(1), 10_000).unref();
+  server.close(async () => {
+    await Promise.allSettled(closers.map((close) => close()));
+    process.exit(0);
+  });
+}
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

@@ -1,0 +1,18 @@
+FROM composer:2 AS vendor
+WORKDIR /app
+COPY composer.json composer.lock* ./
+RUN composer install --no-dev --no-interaction --no-scripts --no-autoloader --prefer-dist --ignore-platform-req=ext-*
+COPY . .
+RUN composer dump-autoload --no-dev --optimize --no-scripts
+
+FROM dunglas/frankenphp:1-php[[ .Vars.PHP_VERSION ]]
+RUN install-php-extensions opcache[[ if has "postgresql" ]] pdo_pgsql[[ end ]][[ if has "mysql" ]] pdo_mysql[[ end ]][[ if has "rabbitmq" ]] sockets[[ end ]]
+ENV SERVER_NAME=:8080 \
+    APP_ENV=production \
+    LOG_CHANNEL=stderr
+WORKDIR /app
+COPY --from=vendor /app /app
+RUN php artisan package:discover --ansi \
+    && chown -R www-data:www-data storage bootstrap/cache /data/caddy /config/caddy
+USER www-data
+EXPOSE 8080

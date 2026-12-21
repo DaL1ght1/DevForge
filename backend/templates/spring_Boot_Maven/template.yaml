@@ -1,12 +1,13 @@
 schemaVersion: 2
 id: "spring_Boot_Maven"
-name: "spring-maven"
+name: "Spring Boot · Maven"
 stableKey: "spring_Boot_Maven"
 language: "JAVA"
 framework: "SPRING_BOOT"
 buildTool: "MAVEN"
-version: "2.0.0"
-description: "Stable spring boot microservice for robust apps"
+version: "2.1.0"
+description: "Spring Boot service on Maven with Actuator, Prometheus and optional database, messaging and migrations"
+logo: "spring"
 
 variables:
   - name: JAVA_VERSION

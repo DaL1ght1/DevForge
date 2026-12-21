@@ -1,11 +1,60 @@
+schemaVersion: 2
 id: "rust_Axum_Cargo"
 stableKey: "rust_Axum_Cargo"
-name: "Rust Axum Service"
+name: "Axum · Cargo"
 language: "RUST"
 framework: "AXUM"
 buildTool: "CARGO"
-version: "1.0.0"
-description: "Axum HTTP service built with Cargo"
-variables:
-  - name: SERVICE_NAME
-    required: true
+version: "2.0.0"
+description: "Axum 0.8 service on Tokio with graceful shutdown, health checks and optional database, messaging and metrics"
+logo: "axum"
+
+features:
+  - id: database
+    label: Database
+    kind: choice
+    options:
+      - id: postgresql
+        label: PostgreSQL
+        description: sqlx connection pool, configured by DATABASE_URL
+      - id: mysql
+        label: MySQL
+        description: sqlx connection pool, configured by DATABASE_URL
+      - id: mongodb
+        label: MongoDB
+        description: Official MongoDB driver, configured by MONGODB_URI
+
+  - id: messaging
+    label: Messaging
+    kind: choice
+    options:
+      - id: kafka
+        label: Apache Kafka
+        description: rdkafka producer behind POST /api/v1/events
+      - id: rabbitmq
+        label: RabbitMQ
+        description: lapin publisher with confirms behind POST /api/v1/events
+
+  - id: extras
+    label: Extras
+    kind: multi
+    options:
+      - id: metrics
+        label: Prometheus metrics
+        description: Request counter and latency histogram at /metrics
+      - id: cors
+        label: CORS
+        description: tower-http CORS layer, origins from CORS_ALLOWED_ORIGINS
+      - id: compression
+        label: Response compression
+        description: gzip and brotli through tower-http
+
+ci:
+  - name: minimal
+    features: {}
+  - name: postgresql-kafka
+    features: { database: [postgresql], messaging: [kafka], extras: [metrics, cors, compression] }
+  - name: mysql-rabbitmq
+    features: { database: [mysql], messaging: [rabbitmq] }
+  - name: mongodb
+    features: { database: [mongodb], extras: [metrics] }

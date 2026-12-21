@@ -1,11 +1,75 @@
-id: "ts_Next_NPM"
+schemaVersion: 2
+id: "typescript_Next_JS_NPM"
 stableKey: "typescript_Next_JS_NPM"
-name: "TypeScript Next.js"
+name: "Next.js · npm"
 language: "TYPESCRIPT"
 framework: "NEXT_JS"
 buildTool: "NPM"
-version: "1.0.0"
-description: "Next.js application with TypeScript and npm"
+version: "2.0.0"
+description: "Next.js 15 app with React 19, route handler APIs, health checks and a standalone Docker image"
+logo: "nextjs"
+
 variables:
-  - name: SERVICE_NAME
-    required: true
+  - name: NODE_VERSION
+    label: Node.js version
+    options: ["20", "22"]
+    default: "22"
+
+features:
+  - id: database
+    label: Database
+    kind: choice
+    options:
+      - id: postgresql
+        label: PostgreSQL
+        description: node-postgres pool for route handlers and server components, configured by DATABASE_URL
+        dependencies:
+          - { artifact: "pg", version: "^8.13.1" }
+          - { artifact: "@types/pg", version: "^8.11.10", scope: dev }
+      - id: mysql
+        label: MySQL
+        description: mysql2 pool for route handlers and server components, configured by DATABASE_URL
+        dependencies:
+          - { artifact: "mysql2", version: "^3.11.5" }
+      - id: mongodb
+        label: MongoDB
+        description: Official MongoDB driver, configured by MONGODB_URI
+        dependencies:
+          - { artifact: "mongodb", version: "^6.12.0" }
+
+  - id: messaging
+    label: Messaging
+    kind: choice
+    options:
+      - id: kafka
+        label: Apache Kafka
+        description: KafkaJS producer behind POST /api/v1/events
+        dependencies:
+          - { artifact: "kafkajs", version: "^2.2.4" }
+      - id: rabbitmq
+        label: RabbitMQ
+        description: amqplib publisher with confirms behind POST /api/v1/events
+        dependencies:
+          - { artifact: "amqplib", version: "^0.10.5" }
+          - { artifact: "@types/amqplib", version: "^0.10.6", scope: dev }
+
+  - id: extras
+    label: Extras
+    kind: multi
+    options:
+      - id: tailwind
+        label: Tailwind CSS
+        description: Tailwind CSS v4 through PostCSS
+        dependencies:
+          - { artifact: "tailwindcss", version: "^4.0.0", scope: dev }
+          - { artifact: "@tailwindcss/postcss", version: "^4.0.0", scope: dev }
+
+ci:
+  - name: minimal
+    features: {}
+  - name: postgresql-kafka
+    features: { database: [postgresql], messaging: [kafka], extras: [tailwind] }
+  - name: mysql-rabbitmq
+    features: { database: [mysql], messaging: [rabbitmq] }
+  - name: mongodb
+    features: { database: [mongodb], extras: [tailwind] }

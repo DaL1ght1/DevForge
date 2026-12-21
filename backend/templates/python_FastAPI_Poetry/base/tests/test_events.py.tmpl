@@ -1,0 +1,38 @@
+[[- if has "messaging" -]]
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+
+class RecordingPublisher:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.messages: list[tuple[str, bytes]] = []
+        self.error = error
+
+    async def publish(self, key: str, payload: bytes) -> None:
+        if self.error:
+            raise self.error
+        self.messages.append((key, payload))
+
+    async def close(self) -> None:
+        pass
+
+
+def test_publishes_events(app: FastAPI, client: TestClient) -> None:
+    publisher = RecordingPublisher()
+    app.state.publisher = publisher
+
+    response = client.post("/api/v1/events", json={"key": "order-1", "payload": {"total": 42}})
+
+    assert response.status_code == 202
+    assert publisher.messages == [("order-1", b'{"total": 42}')]
+
+
+def test_rejects_events_without_a_key(app: FastAPI, client: TestClient) -> None:
+    app.state.publisher = RecordingPublisher()
+    assert client.post("/api/v1/events", json={"payload": {}}).status_code == 422
+
+
+def test_reports_broker_failures(app: FastAPI, client: TestClient) -> None:
+    app.state.publisher = RecordingPublisher(ConnectionError("broker unavailable"))
+    assert client.post("/api/v1/events", json={"key": "k", "payload": 1}).status_code == 503
+[[- end ]]

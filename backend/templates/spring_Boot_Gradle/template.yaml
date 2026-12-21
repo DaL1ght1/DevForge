@@ -1,12 +1,13 @@
 schemaVersion: 2
 id: "spring_Boot_Gradle"
-name: "Spring Boot Gradle"
+name: "Spring Boot · Gradle"
 stableKey: "spring_Boot_Gradle"
 language: "JAVA"
 framework: "SPRING_BOOT"
 buildTool: "GRADLE"
-version: "2.0.0"
-description: "Spring Boot service with Gradle build automation"
+version: "2.1.0"
+description: "Spring Boot service on Gradle with Actuator, Prometheus and optional database, messaging and migrations"
+logo: "spring"
 
 variables:
   - name: JAVA_VERSION

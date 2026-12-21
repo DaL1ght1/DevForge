@@ -1,0 +1,20 @@
+import { type INestApplication, ValidationPipe } from "@nestjs/common";
+[[- if has "helmet" ]]
+import helmet from "helmet";
+[[- end ]]
+[[- if has "cors" ]]
+import { config } from "./config";
+[[- end ]]
+
+export function configureApp<T extends INestApplication>(app: T): T {
+  app.useGlobalPipes(
+    new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+  );
+[[- if has "helmet" ]]
+  app.use(helmet());
+[[- end ]]
+[[- if has "cors" ]]
+  app.enableCors({ origin: config.corsOrigins, credentials: true });
+[[- end ]]
+  return app;
+}

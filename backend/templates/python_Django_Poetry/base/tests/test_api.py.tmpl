@@ -1,0 +1,70 @@
+import pytest
+from django.core.management import call_command
+from django.test import Client
+
+from api import health
+
+
+@pytest.fixture
+def client() -> Client:
+    return Client()
+
+
+def test_django_configuration_is_valid() -> None:
+    call_command("check")
+
+
+def test_ping_names_the_service(client: Client) -> None:
+    response = client.get("/api/v1/ping")
+
+    assert response.status_code == 200
+    assert response.json() == {"service": [[ quote .ServiceName ]], "status": "UP"}
+
+
+def test_liveness(client: Client) -> None:
+    assert client.get("/health").json() == {"status": "UP"}
+
+
+def test_ready_when_every_dependency_answers(client: Client, monkeypatch) -> None:
+    monkeypatch.setattr(health, "CHECKS", {"database": lambda: None})
+
+    assert client.get("/health/ready").status_code == 200
+
+
+def test_readiness_reports_failing_dependencies(client: Client, monkeypatch) -> None:
+    def broken() -> None:
+        raise ConnectionError("connection refused")
+
+    monkeypatch.setattr(health, "CHECKS", {"database": broken})
+    response = client.get("/health/ready")
+
+    assert response.status_code == 503
+    assert response.json()["dependencies"] == {"database": "connection refused"}
+[[- if not (has "database") ]]
+
+
+@pytest.mark.django_db
+def test_database_check_runs_against_sqlite() -> None:
+    health.check_database()
+[[- end ]]
+[[- if has "metrics" ]]
+
+
+def test_metrics_are_exposed(client: Client) -> None:
+    client.get("/api/v1/ping")
+    response = client.get("/metrics")
+
+    assert response.status_code == 200
+    assert b"django_http_requests_total" in response.content
+[[- end ]]
+[[- if has "cors" ]]
+
+
+def test_cors_allows_the_configured_origin(client: Client) -> None:
+    response = client.options(
+        "/api/v1/ping",
+        headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "GET"},
+    )
+
+    assert response.headers["Access-Control-Allow-Origin"] == "http://localhost:3000"
+[[- end ]]

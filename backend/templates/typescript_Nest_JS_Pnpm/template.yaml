@@ -1,11 +1,82 @@
-id: "ts_Nest_Pnpm"
+schemaVersion: 2
+id: "typescript_Nest_JS_Pnpm"
 stableKey: "typescript_Nest_JS_Pnpm"
-name: "TypeScript NestJS"
+name: "NestJS · pnpm"
 language: "TYPESCRIPT"
 framework: "NEST_JS"
 buildTool: "PNPM"
-version: "1.0.0"
-description: "NestJS modular API using pnpm"
+version: "2.0.0"
+description: "NestJS 11 API with validation, health checks and optional database, messaging and metrics modules"
+logo: "nestjs"
+
 variables:
-  - name: SERVICE_NAME
-    required: true
+  - name: NODE_VERSION
+    label: Node.js version
+    options: ["20", "22"]
+    default: "22"
+
+features:
+  - id: database
+    label: Database
+    kind: choice
+    options:
+      - id: postgresql
+        label: PostgreSQL
+        description: DatabaseModule with a node-postgres pool, configured by DATABASE_URL
+        dependencies:
+          - { artifact: "pg", version: "^8.13.1" }
+          - { artifact: "@types/pg", version: "^8.11.10", scope: dev }
+      - id: mysql
+        label: MySQL
+        description: DatabaseModule with a mysql2 pool, configured by DATABASE_URL
+        dependencies:
+          - { artifact: "mysql2", version: "^3.11.5" }
+      - id: mongodb
+        label: MongoDB
+        description: DatabaseModule with the official MongoDB driver, configured by MONGODB_URI
+        dependencies:
+          - { artifact: "mongodb", version: "^6.12.0" }
+
+  - id: messaging
+    label: Messaging
+    kind: choice
+    options:
+      - id: kafka
+        label: Apache Kafka
+        description: EventsModule with a KafkaJS producer behind POST /api/v1/events
+        dependencies:
+          - { artifact: "kafkajs", version: "^2.2.4" }
+      - id: rabbitmq
+        label: RabbitMQ
+        description: EventsModule with an amqplib publisher behind POST /api/v1/events
+        dependencies:
+          - { artifact: "amqplib", version: "^0.10.5" }
+          - { artifact: "@types/amqplib", version: "^0.10.6", scope: dev }
+
+  - id: extras
+    label: Extras
+    kind: multi
+    options:
+      - id: metrics
+        label: Prometheus metrics
+        description: MetricsModule with request metrics at /metrics
+        dependencies:
+          - { artifact: "prom-client", version: "^15.1.3" }
+      - id: cors
+        label: CORS
+        description: Allowed origins from CORS_ALLOWED_ORIGINS
+      - id: helmet
+        label: Security headers
+        description: Helmet defaults for HTTP security headers
+        dependencies:
+          - { artifact: "helmet", version: "^8.0.0" }
+
+ci:
+  - name: minimal
+    features: {}
+  - name: postgresql-kafka
+    features: { database: [postgresql], messaging: [kafka], extras: [metrics, cors, helmet] }
+  - name: mysql-rabbitmq
+    features: { database: [mysql], messaging: [rabbitmq] }
+  - name: mongodb
+    features: { database: [mongodb], extras: [metrics] }

@@ -1,0 +1,34 @@
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+
+namespace [[ .ClassName ]].Health;
+
+public static class HealthEndpoints
+{
+    public const string ReadyTag = "ready";
+
+    public static void MapHealthEndpoints(this WebApplication app)
+    {
+        app.MapHealthChecks("/health", new HealthCheckOptions
+        {
+            Predicate = _ => false,
+            ResponseWriter = WriteAsync,
+        });
+        app.MapHealthChecks("/health/ready", new HealthCheckOptions
+        {
+            Predicate = check => check.Tags.Contains(ReadyTag),
+            ResponseWriter = WriteAsync,
+        });
+    }
+
+    private static Task WriteAsync(HttpContext context, HealthReport report)
+    {
+        var dependencies = report.Entries.ToDictionary(
+            entry => entry.Key,
+            entry => entry.Value.Status == HealthStatus.Healthy
+                ? "UP"
+                : entry.Value.Description ?? entry.Value.Exception?.Message ?? entry.Value.Status.ToString());
+        var status = report.Status == HealthStatus.Healthy ? "UP" : "DOWN";
+        return context.Response.WriteAsJsonAsync(new { status, dependencies });
+    }
+}

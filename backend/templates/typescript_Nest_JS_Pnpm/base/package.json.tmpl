@@ -1,0 +1,55 @@
+{
+  "name": [[ quote .ServiceName ]],
+  "version": "0.1.0",
+  "private": true,
+  "description": [[ quote .Description ]],
+  "engines": {
+    "node": ">=[[ .Vars.NODE_VERSION ]]"
+  },
+  "scripts": {
+    "dev": "nest start --watch",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit",
+    "test": "jest"
+  },
+  "dependencies": {
+[[- range .Dependencies ]]
+[[- if ne .Scope "dev" ]]
+    [[ quote .Artifact ]]: [[ quote .Version ]],
+[[- end ]]
+[[- end ]]
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1"
+  },
+  "devDependencies": {
+[[- range .Dependencies ]]
+[[- if eq .Scope "dev" ]]
+    [[ quote .Artifact ]]: [[ quote .Version ]],
+[[- end ]]
+[[- end ]]
+    "@nestjs/cli": "^11.0.0",
+    "@nestjs/testing": "^11.0.0",
+    "@types/express": "^5.0.0",
+    "@types/jest": "^29.5.14",
+    "@types/node": "^[[ .Vars.NODE_VERSION ]].0.0",
+    "@types/supertest": "^6.0.2",
+    "jest": "^29.7.0",
+    "supertest": "^7.0.0",
+    "ts-jest": "^29.2.5",
+    "typescript": "^5.7.2"
+  },
+  "jest": {
+    "moduleFileExtensions": ["js", "json", "ts"],
+    "testRegex": ".*\\.spec\\.ts$",
+    "transform": {
+      "^.+\\.ts$": "ts-jest"
+    },
+    "testEnvironment": "node"
+  }
+}

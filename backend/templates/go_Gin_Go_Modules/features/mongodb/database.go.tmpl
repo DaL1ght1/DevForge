@@ -1,0 +1,32 @@
+package main
+
+import (
+	"context"
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+)
+
+type mongoDatabase struct {
+	client *mongo.Client
+}
+
+func openDatabase() (*mongoDatabase, error) {
+	uri := env("MONGODB_URI", "mongodb://localhost:27017/[[ snake .ServiceName ]]")
+	client, err := mongo.Connect(options.Client().ApplyURI(uri).SetServerSelectionTimeout(5 * time.Second))
+	if err != nil {
+		return nil, err
+	}
+	return &mongoDatabase{client: client}, nil
+}
+
+func (d *mongoDatabase) PingContext(ctx context.Context) error {
+	return d.client.Ping(ctx, nil)
+}
+
+func closeDatabase(d *mongoDatabase) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = d.client.Disconnect(ctx)
+}

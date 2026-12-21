@@ -1,0 +1,20 @@
+const env = (name: string, fallback: string): string => process.env[name] || fallback;
+
+export const config = {
+  serviceName: [[ quote .ServiceName ]],
+[[- if has "postgresql" ]]
+  databaseUrl: env("DATABASE_URL", "postgres://app:app@localhost:5432/[[ snake .ServiceName ]]"),
+[[- else if has "mysql" ]]
+  databaseUrl: env("DATABASE_URL", "mysql://app:app@localhost:3306/[[ snake .ServiceName ]]"),
+[[- else if has "mongodb" ]]
+  databaseUrl: env("MONGODB_URI", "mongodb://localhost:27017/[[ snake .ServiceName ]]"),
+[[- end ]]
+[[- if has "kafka" ]]
+  kafkaBrokers: env("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092").split(","),
+  kafkaTopic: env("KAFKA_TOPIC", "[[ kebab .ServiceName ]]-events"),
+[[- end ]]
+[[- if has "rabbitmq" ]]
+  rabbitmqUrl: env("RABBITMQ_URL", "amqp://guest:guest@localhost:5672"),
+  rabbitmqQueue: env("RABBITMQ_QUEUE", "[[ kebab .ServiceName ]]-events"),
+[[- end ]]
+};

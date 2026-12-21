@@ -1,0 +1,169 @@
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+[[- if has "messaging" ]]
+using Microsoft.Extensions.DependencyInjection.Extensions;
+[[- end ]]
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+[[- if has "messaging" ]]
+using [[ .ClassName ]].Events;
+[[- end ]]
+
+namespace [[ .ClassName ]].Tests;
+
+public class ApiTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+{
+    private HttpClient Client(Action<IServiceCollection>? configure = null) =>
+        factory.WithWebHostBuilder(host => host.ConfigureTestServices(services =>
+        {
+            services.Configure<HealthCheckServiceOptions>(options => options.Registrations.Clear());
+[[- if has "messaging" ]]
+            services.RemoveAll<IEventPublisher>();
+            services.AddSingleton<IEventPublisher>(new RecordingPublisher());
+[[- end ]]
+            configure?.Invoke(services);
+        })).CreateClient();
+
+    [Fact]
+    public async Task PingNamesTheService()
+    {
+        var body = await Client().GetFromJsonAsync<Dictionary<string, string>>("/api/v1/ping");
+
+        Assert.Equal([[ quote .ServiceName ]], body!["service"]);
+    }
+
+    [Fact]
+    public async Task LivenessIsUp()
+    {
+        var response = await Client().GetAsync("/health");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ReadyWhenEveryDependencyAnswers()
+    {
+        var response = await Client().GetAsync("/health/ready");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ReadinessReportsFailingDependencies()
+    {
+        var client = Client(services => services.AddHealthChecks().AddCheck(
+            "database", () => HealthCheckResult.Unhealthy("connection refused"), tags: ["ready"]));
+
+        var response = await client.GetAsync("/health/ready");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("connection refused", await response.Content.ReadAsStringAsync());
+    }
+[[- if has "messaging" ]]
+
+    [Fact]
+    public async Task PublishesEvents()
+    {
+        var publisher = new RecordingPublisher();
+        var client = Client(services =>
+        {
+            services.RemoveAll<IEventPublisher>();
+            services.AddSingleton<IEventPublisher>(publisher);
+        });
+
+        var response = await client.PostAsJsonAsync("/api/v1/events", new { key = "order-1", payload = new { total = 42 } });
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Equal(("order-1", "{\"total\":42}"), Assert.Single(publisher.Messages));
+    }
+
+    [Fact]
+    public async Task RejectsEventsWithoutAKey()
+    {
+        var response = await Client().PostAsJsonAsync("/api/v1/events", new { payload = new { } });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ReportsBrokerFailures()
+    {
+        var client = Client(services =>
+        {
+            services.RemoveAll<IEventPublisher>();
+            services.AddSingleton<IEventPublisher>(new RecordingPublisher(fail: true));
+        });
+
+        var response = await client.PostAsJsonAsync("/api/v1/events", new { key = "k", payload = 1 });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    private sealed class RecordingPublisher(bool fail = false) : IEventPublisher
+    {
+        public List<(string Key, string Payload)> Messages { get; } = [];
+
+        public Task PublishAsync(string key, string payload, CancellationToken cancellationToken)
+        {
+            if (fail)
+            {
+                throw new InvalidOperationException("broker unavailable");
+            }
+
+            Messages.Add((key, payload));
+            return Task.CompletedTask;
+        }
+    }
+[[- end ]]
+[[- if has "metrics" ]]
+
+    [Fact]
+    public async Task ExposesRequestMetrics()
+    {
+        var client = Client();
+        await client.GetAsync("/api/v1/ping");
+
+        var metrics = await client.GetStringAsync("/metrics");
+
+        Assert.Contains("http_requests_received_total", metrics);
+    }
+[[- end ]]
+[[- if has "openapi" ]]
+
+    [Fact]
+    public async Task ServesTheOpenApiDocument()
+    {
+        var response = await Client().GetAsync("/swagger/v1/swagger.json");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+[[- end ]]
+[[- if has "cors" ]]
+
+    [Fact]
+    public async Task AllowsTheConfiguredOrigin()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Options, "/api/v1/ping");
+        request.Headers.Add("Origin", "http://localhost:3000");
+        request.Headers.Add("Access-Control-Request-Method", "GET");
+
+        var response = await Client().SendAsync(request);
+
+        Assert.Equal("http://localhost:3000", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+    }
+[[- end ]]
+[[- if or (has "postgresql") (has "mysql") ]]
+
+    [Fact]
+    public void ConvertsDatabaseUrls()
+    {
+        var connectionString = [[ .ClassName ]].Data.ConnectionStrings.FromUrl("[[ if has "postgresql" ]]postgres[[ else ]]mysql[[ end ]]://app:secret@db:1234/orders");
+
+        Assert.Contains("db", connectionString);
+        Assert.Contains("1234", connectionString);
+        Assert.Contains("orders", connectionString);
+    }
+[[- end ]]
+}

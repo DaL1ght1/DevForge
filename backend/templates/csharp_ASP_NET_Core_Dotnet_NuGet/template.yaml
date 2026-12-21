@@ -1,15 +1,80 @@
-id: "csharp_AspNet_NuGet"
+schemaVersion: 2
+id: "csharp_ASP_NET_Core_Dotnet_NuGet"
 stableKey: "csharp_ASP_NET_Core_Dotnet_NuGet"
-name: "ASP.NET Core API"
+name: "ASP.NET Core · NuGet"
 language: "C_SHARP"
 framework: "ASP_NET_CORE"
 buildTool: "DOTNET_NUGET"
-version: "1.0.0"
-description: "ASP.NET Core minimal API using the dotnet SDK and NuGet"
+version: "2.0.0"
+description: "ASP.NET Core minimal API with health checks, integration tests and optional database, messaging and OpenAPI"
+logo: "dotnet"
+
 variables:
-  - name: SERVICE_NAME
-    required: true
-  - name: PACKAGE_NAME
-    default: "DevForge.Service"
-  - name: CLASS_NAME
-    default: "Application"
+  - name: DOTNET_VERSION
+    label: .NET version
+    options: ["8.0", "10.0"]
+    default: "10.0"
+
+features:
+  - id: database
+    label: Database
+    kind: choice
+    options:
+      - id: postgresql
+        label: PostgreSQL
+        description: Npgsql data source with a readiness check, configured by DATABASE_URL
+        dependencies:
+          - { artifact: Npgsql, version: "9.0.2" }
+      - id: mysql
+        label: MySQL
+        description: MySqlConnector data source with a readiness check, configured by DATABASE_URL
+        dependencies:
+          - { artifact: MySqlConnector, version: "2.4.0" }
+      - id: mongodb
+        label: MongoDB
+        description: MongoDB.Driver client with a readiness check, configured by MONGODB_URI
+        dependencies:
+          - { artifact: MongoDB.Driver, version: "3.1.0" }
+
+  - id: messaging
+    label: Messaging
+    kind: choice
+    options:
+      - id: kafka
+        label: Apache Kafka
+        description: Confluent.Kafka producer behind POST /api/v1/events
+        dependencies:
+          - { artifact: Confluent.Kafka, version: "2.6.1" }
+      - id: rabbitmq
+        label: RabbitMQ
+        description: RabbitMQ.Client publisher with confirms behind POST /api/v1/events
+        dependencies:
+          - { artifact: RabbitMQ.Client, version: "6.8.1" }
+
+  - id: extras
+    label: Extras
+    kind: multi
+    options:
+      - id: openapi
+        label: OpenAPI / Swagger UI
+        description: Swashbuckle with Swagger UI at /swagger
+        dependencies:
+          - { artifact: Swashbuckle.AspNetCore, version: "7.2.0" }
+      - id: metrics
+        label: Prometheus metrics
+        description: prometheus-net HTTP metrics at /metrics
+        dependencies:
+          - { artifact: prometheus-net.AspNetCore, version: "8.2.1" }
+      - id: cors
+        label: CORS
+        description: Allowed origins from CORS_ALLOWED_ORIGINS
+
+ci:
+  - name: minimal
+    features: {}
+  - name: postgresql-kafka
+    features: { database: [postgresql], messaging: [kafka], extras: [openapi, metrics, cors] }
+  - name: mysql-rabbitmq
+    features: { database: [mysql], messaging: [rabbitmq] }
+  - name: mongodb
+    features: { database: [mongodb], extras: [metrics] }

@@ -1,0 +1,32 @@
+[[- if has "messaging" -]]
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Events\EventPublisher;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+final class EventController
+{
+    public function publish(Request $request, EventPublisher $events): JsonResponse
+    {
+        $validated = $request->validate([
+            'key' => ['required', 'string', 'max:200'],
+            'payload' => ['present'],
+        ]);
+
+        try {
+            $events->publish($validated['key'], json_encode($validated['payload'], JSON_THROW_ON_ERROR));
+        } catch (Throwable $error) {
+            Log::error('Event could not be published', ['exception' => $error]);
+
+            return response()->json(['error' => 'Event could not be published'], 503);
+        }
+
+        return response()->json(['status' => 'accepted'], 202);
+    }
+}
+[[- end ]]

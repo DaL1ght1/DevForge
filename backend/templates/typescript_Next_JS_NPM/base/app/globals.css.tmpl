@@ -1,0 +1,49 @@
+[[- if has "tailwind" -]]
+@import "tailwindcss";
+[[- else -]]
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+.page {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 6rem 1.5rem;
+}
+
+.status {
+  color: #059669;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+h1 {
+  margin: 0.5rem 0 0;
+  font-size: 2.25rem;
+}
+
+.hint {
+  opacity: 0.7;
+}
+
+.endpoints {
+  margin-top: 2.5rem;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid #8884;
+}
+
+.endpoints li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #8884;
+  font-size: 0.875rem;
+}
+[[- end ]]

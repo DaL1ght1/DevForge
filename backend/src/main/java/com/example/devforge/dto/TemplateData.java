@@ -9,6 +9,8 @@ import lombok.Builder;
 @Builder
 public record TemplateData(
     String name,
+    String description,
+    String logo,
     String stableKey,
     String version,
     TemplateLanguage language,

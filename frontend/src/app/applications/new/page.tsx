@@ -48,7 +48,7 @@ const newService = (): ServiceDraft => ({
 });
 
 function templateLabel(t: AppTemplateResponse): string {
-  return `${t.name} · ${t.language} / ${t.framework} / ${t.buildTool}`;
+  return t.description ? `${t.name} — ${t.description}` : t.name;
 }
 
 export default function NewApplicationPage() {

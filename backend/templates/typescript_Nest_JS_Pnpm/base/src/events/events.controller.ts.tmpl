@@ -1,0 +1,42 @@
+[[- if has "messaging" -]]
+import {
+  Body,
+  Controller,
+  HttpCode,
+  Inject,
+  Logger,
+  Post,
+  ServiceUnavailableException,
+} from "@nestjs/common";
+import { IsDefined, IsNotEmpty, IsString, MaxLength } from "class-validator";
+import { EVENT_PUBLISHER, type EventPublisher } from "./event-publisher";
+
+export class PublishEventDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  key: string;
+
+  @IsDefined()
+  payload: unknown;
+}
+
+@Controller("api/v1/events")
+export class EventsController {
+  private readonly logger = new Logger(EventsController.name);
+
+  constructor(@Inject(EVENT_PUBLISHER) private readonly events: EventPublisher) {}
+
+  @Post()
+  @HttpCode(202)
+  async publish(@Body() event: PublishEventDto): Promise<{ status: string }> {
+    try {
+      await this.events.publish(event.key, event.payload);
+    } catch (error) {
+      this.logger.error("Event could not be published", error instanceof Error ? error.stack : error);
+      throw new ServiceUnavailableException("Event could not be published");
+    }
+    return { status: "accepted" };
+  }
+}
+[[- end ]]

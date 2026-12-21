@@ -1,0 +1,78 @@
+[[- if has "rabbitmq" -]]
+<?php
+
+namespace App\Events;
+
+use PhpAmqpLib\Channel\AMQPChannel;
+use PhpAmqpLib\Connection\AMQPConnectionConfig;
+use PhpAmqpLib\Connection\AMQPConnectionFactory;
+use PhpAmqpLib\Connection\AbstractConnection;
+use PhpAmqpLib\Message\AMQPMessage;
+use Throwable;
+
+final class RabbitPublisher implements EventPublisher
+{
+    private ?AbstractConnection $connection = null;
+
+    private ?AMQPChannel $channel = null;
+
+    public function __construct(private readonly string $url, private readonly string $queue)
+    {
+    }
+
+    public function publish(string $key, string $payload): void
+    {
+        $channel = $this->channel();
+        $message = new AMQPMessage($payload, [
+            'content_type' => 'application/json',
+            'delivery_mode' => AMQPMessage::DELIVERY_MODE_PERSISTENT,
+            'message_id' => $key,
+        ]);
+        try {
+            $channel->basic_publish($message, '', $this->queue);
+            $channel->wait_for_pending_acks(5.0);
+        } catch (Throwable $error) {
+            $this->close();
+            throw $error;
+        }
+    }
+
+    private function channel(): AMQPChannel
+    {
+        if ($this->channel !== null && $this->channel->is_open()) {
+            return $this->channel;
+        }
+
+        $parts = parse_url($this->url) ?: [];
+        $config = new AMQPConnectionConfig();
+        $config->setHost($parts['host'] ?? 'localhost');
+        $config->setPort($parts['port'] ?? 5672);
+        $config->setUser(rawurldecode($parts['user'] ?? 'guest'));
+        $config->setPassword(rawurldecode($parts['pass'] ?? 'guest'));
+        $config->setVhost(rawurldecode(ltrim($parts['path'] ?? '/', '/')) ?: '/');
+        $config->setConnectionTimeout(5.0);
+
+        $this->connection = AMQPConnectionFactory::create($config);
+        $this->channel = $this->connection->channel();
+        $this->channel->confirm_select();
+        $this->channel->queue_declare($this->queue, false, true, false, false);
+
+        return $this->channel;
+    }
+
+    private function close(): void
+    {
+        try {
+            $this->connection?->close();
+        } catch (Throwable) {
+        }
+        $this->connection = null;
+        $this->channel = null;
+    }
+
+    public function __destruct()
+    {
+        $this->close();
+    }
+}
+[[- end ]]

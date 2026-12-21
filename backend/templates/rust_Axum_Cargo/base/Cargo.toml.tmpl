@@ -1,0 +1,43 @@
+[package]
+name = "[[ .ServiceName ]]"
+version = "0.1.0"
+edition = "2021"
+description = [[ quote .Description ]]
+publish = false
+
+[dependencies]
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time"] }
+tower-http = { version = "0.6", features = ["trace"[[ if has "cors" ]], "cors"[[ end ]][[ if has "compression" ]], "compression-gzip", "compression-br"[[ end ]]] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+[[- if has "postgresql" ]]
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate"] }
+[[- end ]]
+[[- if has "mysql" ]]
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "mysql", "macros", "migrate"] }
+[[- end ]]
+[[- if has "mongodb" ]]
+mongodb = "3"
+[[- end ]]
+[[- if has "kafka" ]]
+rdkafka = { version = "0.37", features = ["tokio"] }
+[[- end ]]
+[[- if has "rabbitmq" ]]
+lapin = "2"
+[[- end ]]
+[[- if has "metrics" ]]
+metrics = "0.24"
+metrics-exporter-prometheus = { version = "0.16", default-features = false }
+[[- end ]]
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

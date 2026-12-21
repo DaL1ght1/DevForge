@@ -40,6 +40,12 @@ public class AppTemplate {
   @Column(name = "build_tool", nullable = false, length = 30)
   private BuildTool buildTool;
 
+  @Column(name = "description", length = 300)
+  private String description;
+
+  @Column(name = "logo", length = 30)
+  private String logo;
+
   @Column(name = "database_type", length = 20)
   private String databaseType;
 

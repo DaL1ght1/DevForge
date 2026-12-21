@@ -1,0 +1,44 @@
+import { config } from "../lib/config";
+
+const endpoints = [
+  ["GET /health", "Liveness"],
+  ["GET /health/ready", "Readiness of every dependency"],
+  ["GET /api/v1/ping", "Example route handler"],
+[[- if has "messaging" ]]
+  ["POST /api/v1/events", "Publish an event"],
+[[- end ]]
+];
+
+export default function Home() {
+  return (
+[[- if has "tailwind" ]]
+    <main className="mx-auto max-w-2xl px-6 py-24">
+      <p className="text-sm font-medium text-emerald-600">Running</p>
+      <h1 className="mt-2 text-4xl font-semibold tracking-tight">{config.serviceName}</h1>
+      <p className="mt-4 text-neutral-600">Edit app/page.tsx to start building.</p>
+      <ul className="mt-10 divide-y divide-neutral-200 border-y border-neutral-200">
+        {endpoints.map(([route, purpose]) => (
+          <li key={route} className="flex justify-between gap-4 py-3 text-sm">
+            <code className="font-mono">{route}</code>
+            <span className="text-neutral-500">{purpose}</span>
+          </li>
+        ))}
+      </ul>
+    </main>
+[[- else ]]
+    <main className="page">
+      <p className="status">Running</p>
+      <h1>{config.serviceName}</h1>
+      <p className="hint">Edit app/page.tsx to start building.</p>
+      <ul className="endpoints">
+        {endpoints.map(([route, purpose]) => (
+          <li key={route}>
+            <code>{route}</code>
+            <span>{purpose}</span>
+          </li>
+        ))}
+      </ul>
+    </main>
+[[- end ]]
+  );
+}

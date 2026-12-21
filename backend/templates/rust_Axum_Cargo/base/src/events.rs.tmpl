@@ -1,0 +1,169 @@
+[[- if has "messaging" -]]
+use std::{future::Future, pin::Pin[[ if has "kafka" ]], time::Duration[[ end ]]};
+
+use axum::{extract::State, http::StatusCode, Json};
+[[- if has "rabbitmq" ]]
+use lapin::{
+    options::{BasicPublishOptions, ConfirmSelectOptions, QueueDeclareOptions},
+    types::FieldTable,
+    BasicProperties, Channel, Connection, ConnectionProperties,
+};
+[[- end ]]
+[[- if has "kafka" ]]
+use rdkafka::{
+    producer::{FutureProducer, FutureRecord},
+    ClientConfig,
+};
+[[- end ]]
+use serde::Deserialize;
+use serde_json::{json, Value};
+[[- if has "rabbitmq" ]]
+use tokio::sync::Mutex;
+[[- end ]]
+
+use crate::AppState;
+
+pub type PublishFuture<'a> = Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>>;
+
+pub trait EventPublisher: Send + Sync {
+    fn publish<'a>(&'a self, key: &'a str, payload: Vec<u8>) -> PublishFuture<'a>;
+}
+
+pub struct Unconfigured;
+
+impl EventPublisher for Unconfigured {
+    fn publish<'a>(&'a self, _key: &'a str, _payload: Vec<u8>) -> PublishFuture<'a> {
+        Box::pin(async { Err("no event publisher is configured".to_string()) })
+    }
+}
+
+#[derive(Deserialize)]
+pub struct Event {
+    pub key: String,
+    pub payload: Value,
+}
+
+pub async fn publish(
+    State(state): State<AppState>,
+    Json(event): Json<Event>,
+) -> (StatusCode, Json<Value>) {
+    if event.key.is_empty() || event.key.len() > 200 {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "key must be 1 to 200 characters" })),
+        );
+    }
+    let payload = event.payload.to_string().into_bytes();
+    match state.events.publish(&event.key, payload).await {
+        Ok(()) => (StatusCode::ACCEPTED, Json(json!({ "status": "accepted" }))),
+        Err(error) => {
+            tracing::error!(%error, "event could not be published");
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({ "error": "event could not be published" })),
+            )
+        }
+    }
+}
+[[- if has "kafka" ]]
+
+pub struct KafkaPublisher {
+    producer: FutureProducer,
+    topic: String,
+}
+
+impl KafkaPublisher {
+    pub fn new(bootstrap_servers: &str, topic: &str) -> Result<Self, rdkafka::error::KafkaError> {
+        let producer = ClientConfig::new()
+            .set("bootstrap.servers", bootstrap_servers)
+            .set("enable.idempotence", "true")
+            .set("message.timeout.ms", "10000")
+            .create()?;
+        Ok(Self {
+            producer,
+            topic: topic.to_string(),
+        })
+    }
+}
+
+impl EventPublisher for KafkaPublisher {
+    fn publish<'a>(&'a self, key: &'a str, payload: Vec<u8>) -> PublishFuture<'a> {
+        Box::pin(async move {
+            let record = FutureRecord::to(&self.topic).key(key).payload(&payload);
+            self.producer
+                .send(record, Duration::from_secs(5))
+                .await
+                .map(|_| ())
+                .map_err(|(error, _)| error.to_string())
+        })
+    }
+}
+[[- end ]]
+[[- if has "rabbitmq" ]]
+
+pub struct RabbitPublisher {
+    url: String,
+    queue: String,
+    channel: Mutex<Option<Channel>>,
+}
+
+impl RabbitPublisher {
+    pub fn new(url: &str, queue: &str) -> Self {
+        Self {
+            url: url.to_string(),
+            queue: queue.to_string(),
+            channel: Mutex::new(None),
+        }
+    }
+
+    async fn open(&self) -> Result<Channel, lapin::Error> {
+        let connection = Connection::connect(&self.url, ConnectionProperties::default()).await?;
+        let channel = connection.create_channel().await?;
+        channel
+            .confirm_select(ConfirmSelectOptions::default())
+            .await?;
+        channel
+            .queue_declare(
+                &self.queue,
+                QueueDeclareOptions {
+                    durable: true,
+                    ..QueueDeclareOptions::default()
+                },
+                FieldTable::default(),
+            )
+            .await?;
+        Ok(channel)
+    }
+}
+
+impl EventPublisher for RabbitPublisher {
+    fn publish<'a>(&'a self, key: &'a str, payload: Vec<u8>) -> PublishFuture<'a> {
+        Box::pin(async move {
+            let mut guard = self.channel.lock().await;
+            if guard
+                .as_ref()
+                .is_none_or(|channel| !channel.status().connected())
+            {
+                *guard = Some(self.open().await.map_err(|error| error.to_string())?);
+            }
+            let channel = guard.as_ref().expect("channel was just opened");
+            let properties = BasicProperties::default()
+                .with_delivery_mode(2)
+                .with_content_type("application/json".into())
+                .with_message_id(key.into());
+            let confirm = channel
+                .basic_publish(
+                    "",
+                    &self.queue,
+                    BasicPublishOptions::default(),
+                    &payload,
+                    properties,
+                )
+                .await
+                .map_err(|error| error.to_string())?;
+            confirm.await.map(|_| ()).map_err(|error| error.to_string())
+        })
+    }
+}
+[[- end ]]
+[[- end ]]

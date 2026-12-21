@@ -1,0 +1,110 @@
+[[- if has "messaging" -]]
+package [[ .PackageName ]]
+
+[[ if has "rabbitmq" -]]
+import com.rabbitmq.client.AMQP
+import com.rabbitmq.client.Channel
+import com.rabbitmq.client.Connection
+import com.rabbitmq.client.ConnectionFactory
+[[ end -]]
+import java.io.Closeable
+[[ if has "kafka" -]]
+import java.util.Properties
+[[ end -]]
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+[[- if has "kafka" ]]
+import org.apache.kafka.clients.producer.KafkaProducer
+import org.apache.kafka.clients.producer.ProducerConfig
+import org.apache.kafka.clients.producer.ProducerRecord
+import org.apache.kafka.common.serialization.StringSerializer
+[[- end ]]
+
+interface EventPublisher {
+    suspend fun publish(key: String, payload: String)
+}
+
+object UnconfiguredPublisher : EventPublisher {
+    override suspend fun publish(key: String, payload: String) =
+        throw IllegalStateException("no event publisher is configured")
+}
+[[- if has "kafka" ]]
+
+class KafkaPublisher(private val bootstrapServers: String, private val topic: String) : EventPublisher, Closeable {
+    private val mutex = Mutex()
+    private var producer: KafkaProducer<String, String>? = null
+
+    private suspend fun producer(): KafkaProducer<String, String> = mutex.withLock {
+        producer ?: KafkaProducer<String, String>(
+            Properties().apply {
+                put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers)
+                put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer::class.java)
+                put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer::class.java)
+                put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true)
+                put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 10_000)
+                put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 5_000)
+                put(ProducerConfig.MAX_BLOCK_MS_CONFIG, 5_000)
+            },
+        ).also { producer = it }
+    }
+
+    override suspend fun publish(key: String, payload: String) {
+        val producer = producer()
+        withContext(Dispatchers.IO) { producer.send(ProducerRecord(topic, key, payload)).get() }
+    }
+
+    override fun close() {
+        producer?.close()
+    }
+}
+[[- end ]]
+[[- if has "rabbitmq" ]]
+
+class RabbitPublisher(private val url: String, private val queue: String) : EventPublisher, Closeable {
+    private val mutex = Mutex()
+    private var connection: Connection? = null
+    private var channel: Channel? = null
+
+    override suspend fun publish(key: String, payload: String) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            try {
+                val channel = channel?.takeIf { it.isOpen } ?: open()
+                val properties = AMQP.BasicProperties.Builder()
+                    .contentType("application/json")
+                    .deliveryMode(2)
+                    .messageId(key)
+                    .build()
+                channel.basicPublish("", queue, properties, payload.toByteArray())
+                channel.waitForConfirmsOrDie(5_000)
+            } catch (error: Exception) {
+                close()
+                throw error
+            }
+        }
+    }
+
+    private fun open(): Channel {
+        close()
+        val factory = ConnectionFactory().apply {
+            setUri(url)
+            connectionTimeout = 5_000
+        }
+        val opened = factory.newConnection()
+        connection = opened
+        return opened.createChannel().also {
+            it.confirmSelect()
+            it.queueDeclare(queue, true, false, false, null)
+            channel = it
+        }
+    }
+
+    override fun close() {
+        runCatching { connection?.close() }
+        connection = null
+        channel = null
+    }
+}
+[[- end ]]
+[[- end ]]

@@ -1,0 +1,131 @@
+[[- if or (has "postgresql") (has "mysql") -]]
+using System.Data.Common;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+[[- if has "postgresql" ]]
+using Npgsql;
+[[- else ]]
+using MySqlConnector;
+[[- end ]]
+using [[ .ClassName ]].Health;
+
+namespace [[ .ClassName ]].Data;
+
+public static class DatabaseServiceCollectionExtensions
+{
+[[- if has "postgresql" ]]
+    public const string DefaultUrl = "postgres://app:app@localhost:5432/[[ snake .ServiceName ]]";
+[[- else ]]
+    public const string DefaultUrl = "mysql://app:app@localhost:3306/[[ snake .ServiceName ]]";
+[[- end ]]
+
+    public static IServiceCollection AddDatabase(this IServiceCollection services, IConfiguration configuration)
+    {
+        var connectionString = ConnectionStrings.FromUrl(configuration["DATABASE_URL"] ?? DefaultUrl);
+[[- if has "postgresql" ]]
+        services.AddSingleton<DbDataSource>(_ => NpgsqlDataSource.Create(connectionString));
+[[- else ]]
+        services.AddSingleton<DbDataSource>(_ => new MySqlDataSource(connectionString));
+[[- end ]]
+        services.AddHealthChecks().AddCheck<DatabaseHealthCheck>(
+            "database", tags: [HealthEndpoints.ReadyTag], timeout: TimeSpan.FromSeconds(2));
+        return services;
+    }
+}
+
+public static class ConnectionStrings
+{
+    public static string FromUrl(string url)
+    {
+        if (!url.Contains("://", StringComparison.Ordinal))
+        {
+            return url;
+        }
+
+        var uri = new Uri(url);
+        var credentials = uri.UserInfo.Split(':', 2);
+[[- if has "postgresql" ]]
+        var builder = new NpgsqlConnectionStringBuilder
+        {
+            Host = uri.Host,
+            Port = uri.Port > 0 ? uri.Port : 5432,
+            Database = uri.AbsolutePath.TrimStart('/'),
+            Username = Uri.UnescapeDataString(credentials[0]),
+            Password = credentials.Length > 1 ? Uri.UnescapeDataString(credentials[1]) : null,
+            Timeout = 3,
+        };
+[[- else ]]
+        var builder = new MySqlConnectionStringBuilder
+        {
+            Server = uri.Host,
+            Port = uri.Port > 0 ? (uint)uri.Port : 3306,
+            Database = uri.AbsolutePath.TrimStart('/'),
+            UserID = Uri.UnescapeDataString(credentials[0]),
+            Password = credentials.Length > 1 ? Uri.UnescapeDataString(credentials[1]) : string.Empty,
+            ConnectionTimeout = 3,
+        };
+[[- end ]]
+        return builder.ConnectionString;
+    }
+}
+
+public sealed class DatabaseHealthCheck(DbDataSource dataSource) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(
+        HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var command = dataSource.CreateCommand("SELECT 1");
+            await command.ExecuteScalarAsync(cancellationToken);
+            return HealthCheckResult.Healthy();
+        }
+        catch (Exception error)
+        {
+            return HealthCheckResult.Unhealthy(error.Message, error);
+        }
+    }
+}
+[[- else if has "mongodb" -]]
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using MongoDB.Bson;
+using MongoDB.Driver;
+using [[ .ClassName ]].Health;
+
+namespace [[ .ClassName ]].Data;
+
+public static class DatabaseServiceCollectionExtensions
+{
+    public const string DefaultUrl = "mongodb://localhost:27017/[[ snake .ServiceName ]]";
+
+    public static IServiceCollection AddDatabase(this IServiceCollection services, IConfiguration configuration)
+    {
+        var url = new MongoUrl(configuration["MONGODB_URI"] ?? DefaultUrl);
+        var settings = MongoClientSettings.FromUrl(url);
+        settings.ServerSelectionTimeout = TimeSpan.FromSeconds(3);
+        services.AddSingleton<IMongoClient>(_ => new MongoClient(settings));
+        services.AddSingleton(provider =>
+            provider.GetRequiredService<IMongoClient>().GetDatabase(url.DatabaseName ?? [[ quote (snake .ServiceName) ]]));
+        services.AddHealthChecks().AddCheck<DatabaseHealthCheck>(
+            "database", tags: [HealthEndpoints.ReadyTag], timeout: TimeSpan.FromSeconds(2));
+        return services;
+    }
+}
+
+public sealed class DatabaseHealthCheck(IMongoClient client) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(
+        HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await client.GetDatabase("admin")
+                .RunCommandAsync<BsonDocument>(new BsonDocument("ping", 1), cancellationToken: cancellationToken);
+            return HealthCheckResult.Healthy();
+        }
+        catch (Exception error)
+        {
+            return HealthCheckResult.Unhealthy(error.Message, error);
+        }
+    }
+}
+[[- end ]]

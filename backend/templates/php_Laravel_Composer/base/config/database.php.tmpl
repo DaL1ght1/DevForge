@@ -1,0 +1,47 @@
+<?php
+
+return [
+[[- if has "postgresql" ]]
+    'default' => env('DB_CONNECTION', 'pgsql'),
+[[- else if has "mysql" ]]
+    'default' => env('DB_CONNECTION', 'mysql'),
+[[- else ]]
+    'default' => env('DB_CONNECTION', 'sqlite'),
+[[- end ]]
+
+    'connections' => [
+        'sqlite' => [
+            'driver' => 'sqlite',
+            'database' => env('DB_DATABASE', database_path('database.sqlite')),
+            'prefix' => '',
+            'foreign_key_constraints' => true,
+        ],
+[[- if has "postgresql" ]]
+        'pgsql' => [
+            'driver' => 'pgsql',
+            'url' => env('DATABASE_URL', 'postgres://app:app@localhost:5432/[[ snake .ServiceName ]]'),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'search_path' => 'public',
+            'sslmode' => 'prefer',
+            'options' => [PDO::ATTR_TIMEOUT => 3],
+        ],
+[[- end ]]
+[[- if has "mysql" ]]
+        'mysql' => [
+            'driver' => 'mysql',
+            'url' => env('DATABASE_URL', 'mysql://app:app@localhost:3306/[[ snake .ServiceName ]]'),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'strict' => true,
+            'options' => [PDO::ATTR_TIMEOUT => 3],
+        ],
+[[- end ]]
+    ],
+
+    'migrations' => [
+        'table' => 'migrations',
+        'update_date_on_publish' => true,
+    ],
+];

@@ -1,0 +1,10 @@
+[[- if has "messaging" -]]
+<?php
+
+namespace App\Events;
+
+interface EventPublisher
+{
+    public function publish(string $key, string $payload): void;
+}
+[[- end ]]

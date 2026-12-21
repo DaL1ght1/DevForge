@@ -1,0 +1,111 @@
+[[- if has "messaging" -]]
+import asyncio
+import json
+from typing import Any, Protocol
+
+[[ if has "kafka" ]]from aiokafka import AIOKafkaProducer[[ else ]]import aio_pika[[ end ]]
+from fastapi import APIRouter, HTTPException, Request, status
+from pydantic import BaseModel, Field
+
+from app.config import Settings
+
+
+class Publisher(Protocol):
+    async def publish(self, key: str, payload: bytes) -> None: ...
+
+    async def close(self) -> None: ...
+
+[[ if has "kafka" ]]
+class KafkaPublisher:
+    def __init__(self, bootstrap_servers: str, topic: str) -> None:
+        self.bootstrap_servers = bootstrap_servers
+        self.topic = topic
+        self._producer: AIOKafkaProducer | None = None
+        self._lock = asyncio.Lock()
+
+    async def _started(self) -> AIOKafkaProducer:
+        async with self._lock:
+            if self._producer is None:
+                producer = AIOKafkaProducer(
+                    bootstrap_servers=self.bootstrap_servers,
+                    acks="all",
+                    enable_idempotence=True,
+                )
+                try:
+                    await producer.start()
+                except Exception:
+                    await producer.stop()
+                    raise
+                self._producer = producer
+            return self._producer
+
+    async def publish(self, key: str, payload: bytes) -> None:
+        producer = await self._started()
+        await producer.send_and_wait(self.topic, payload, key=key.encode())
+
+    async def close(self) -> None:
+        if self._producer is not None:
+            await self._producer.stop()
+            self._producer = None
+
+
+def create_publisher(settings: Settings) -> Publisher:
+    return KafkaPublisher(settings.kafka_bootstrap_servers, settings.kafka_topic)
+[[- else ]]
+class RabbitPublisher:
+    def __init__(self, url: str, queue: str) -> None:
+        self.url = url
+        self.queue = queue
+        self._connection: aio_pika.abc.AbstractRobustConnection | None = None
+        self._channel: aio_pika.abc.AbstractChannel | None = None
+        self._lock = asyncio.Lock()
+
+    async def _ready_channel(self) -> aio_pika.abc.AbstractChannel:
+        async with self._lock:
+            if self._channel is None or self._channel.is_closed:
+                if self._connection is None or self._connection.is_closed:
+                    self._connection = await aio_pika.connect_robust(self.url, timeout=5)
+                self._channel = await self._connection.channel()
+                await self._channel.declare_queue(self.queue, durable=True)
+            return self._channel
+
+    async def publish(self, key: str, payload: bytes) -> None:
+        channel = await self._ready_channel()
+        message = aio_pika.Message(
+            body=payload,
+            message_id=key,
+            content_type="application/json",
+            delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+        )
+        await channel.default_exchange.publish(message, routing_key=self.queue)
+
+    async def close(self) -> None:
+        if self._connection is not None:
+            await self._connection.close()
+        self._connection = None
+        self._channel = None
+
+
+def create_publisher(settings: Settings) -> Publisher:
+    return RabbitPublisher(settings.rabbitmq_url, settings.rabbitmq_queue)
+[[- end ]]
+
+
+class Event(BaseModel):
+    key: str = Field(min_length=1, max_length=200)
+    payload: Any
+
+
+router = APIRouter(tags=["events"])
+
+
+@router.post("/events", status_code=status.HTTP_202_ACCEPTED)
+async def publish_event(event: Event, request: Request) -> dict[str, str]:
+    try:
+        await request.app.state.publisher.publish(event.key, json.dumps(event.payload).encode())
+    except Exception as error:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "event could not be published"
+        ) from error
+    return {"status": "accepted"}
+[[- end ]]

@@ -1,0 +1,14 @@
+FROM mcr.microsoft.com/dotnet/sdk:[[ .Vars.DOTNET_VERSION ]] AS build
+WORKDIR /src
+COPY src/[[ .ClassName ]]/[[ .ClassName ]].csproj src/[[ .ClassName ]]/
+RUN dotnet restore src/[[ .ClassName ]]/[[ .ClassName ]].csproj
+COPY src/ src/
+RUN dotnet publish src/[[ .ClassName ]]/[[ .ClassName ]].csproj -c Release -o /out --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:[[ .Vars.DOTNET_VERSION ]]
+WORKDIR /app
+COPY --from=build /out .
+ENV ASPNETCORE_HTTP_PORTS=8080
+USER $APP_UID
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "[[ .ClassName ]].dll"]

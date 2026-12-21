@@ -49,6 +49,8 @@ class AppTemplateControllerTest {
         new AppTemplateResponse(
             UUID.randomUUID(),
             "Spring Boot",
+            "Spring Boot service",
+            "spring",
             TemplateLanguage.JAVA,
             TemplateFramework.SPRING_BOOT,
             BuildTool.MAVEN,

@@ -1,0 +1,49 @@
+[[- if has "messaging" -]]
+import request from "supertest";
+import { describe, expect, it } from "vitest";
+import { createApp } from "../src/app";
+import type { EventPublisher } from "../src/events";
+
+function recording(error?: Error): EventPublisher & { messages: [string, unknown][] } {
+  const messages: [string, unknown][] = [];
+  return {
+    messages,
+    async publish(key, payload) {
+      if (error) throw error;
+      messages.push([key, payload]);
+    },
+    async close() {},
+  };
+}
+
+describe("POST /api/v1/events", () => {
+  it("publishes the event", async () => {
+    const events = recording();
+    const res = await request(createApp({ checks: [], events }))
+      .post("/api/v1/events")
+      .send({ key: "order-1", payload: { total: 42 } });
+
+    expect(res.status).toBe(202);
+    expect(events.messages).toEqual([
+      ["order-1", { total: 42 }],
+    ]);
+  });
+
+  it("rejects events without a key", async () => {
+    const res = await request(createApp({ checks: [], events: recording() }))
+      .post("/api/v1/events")
+      .send({ payload: {} });
+
+    expect(res.status).toBe(400);
+  });
+
+  it("reports broker failures", async () => {
+    const events = recording(new Error("broker unavailable"));
+    const res = await request(createApp({ checks: [], events }))
+      .post("/api/v1/events")
+      .send({ key: "k", payload: 1 });
+
+    expect(res.status).toBe(503);
+  });
+});
+[[- end ]]

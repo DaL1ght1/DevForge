@@ -1,0 +1,29 @@
+import { Module } from "@nestjs/common";
+import { AppController } from "./app.controller";
+[[- if has "database" ]]
+import { DatabaseModule } from "./database/database.module";
+[[- end ]]
+[[- if has "messaging" ]]
+import { EventsModule } from "./events/events.module";
+[[- end ]]
+import { HealthModule } from "./health/health.module";
+[[- if has "metrics" ]]
+import { MetricsModule } from "./metrics/metrics.module";
+[[- end ]]
+
+@Module({
+  imports: [
+    HealthModule,
+[[- if has "database" ]]
+    DatabaseModule,
+[[- end ]]
+[[- if has "messaging" ]]
+    EventsModule,
+[[- end ]]
+[[- if has "metrics" ]]
+    MetricsModule,
+[[- end ]]
+  ],
+  controllers: [AppController],
+})
+export class AppModule {}

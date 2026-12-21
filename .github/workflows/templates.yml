@@ -94,13 +94,15 @@ jobs:
       - uses: actions/setup-dotnet@v4
         if: matrix.buildTool == 'DOTNET_NUGET'
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: |
+            8.0.x
+            10.0.x
 
       - uses: shivammathur/setup-php@v2
         if: matrix.buildTool == 'COMPOSER'
         with:
           php-version: "8.3"
-          extensions: mbstring, dom, fileinfo
+          extensions: mbstring, dom, fileinfo, sockets
           tools: composer
 
       - name: Generate template
@@ -154,7 +156,11 @@ jobs:
               pnpm run --if-present build ;;
             PIP)
               python -m pip install --upgrade pip
-              python -m pip install -r requirements.txt
+              if [ -f requirements-dev.txt ]; then
+                python -m pip install -r requirements-dev.txt
+              else
+                python -m pip install -r requirements.txt
+              fi
               python -m pytest ;;
             POETRY)
               python -m pip install poetry

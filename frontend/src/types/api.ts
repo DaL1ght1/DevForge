@@ -57,6 +57,8 @@ export interface TemplateVersionResponse {
 export interface AppTemplateResponse {
   id: string;
   name: string;
+  description?: string | null;
+  logo?: string | null;
   language: TemplateLanguage | string;
   framework: TemplateFramework | string;
   buildTool: BuildTool | string;

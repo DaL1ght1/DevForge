@@ -1,0 +1,13 @@
+[[- if or (has "postgresql") (has "mysql") -]]
+from app.database import normalize_url
+
+
+def test_plain_urls_get_a_driver() -> None:
+    assert normalize_url("postgres://u:p@db:5432/x") == "postgresql+psycopg://u:p@db:5432/x"
+    assert normalize_url("postgresql://u:p@db:5432/x") == "postgresql+psycopg://u:p@db:5432/x"
+    assert normalize_url("mysql://u:p@db:3306/x") == "mysql+pymysql://u:p@db:3306/x"
+
+
+def test_explicit_drivers_are_kept() -> None:
+    assert normalize_url("postgresql+asyncpg://db/x") == "postgresql+asyncpg://db/x"
+[[- end ]]

@@ -1,0 +1,7 @@
+/server
+*.test
+*.out
+coverage.*
+.env
+.idea/
+.vscode/

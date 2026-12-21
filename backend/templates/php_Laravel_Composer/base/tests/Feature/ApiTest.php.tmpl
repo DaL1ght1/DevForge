@@ -1,0 +1,93 @@
+<?php
+
+namespace Tests\Feature;
+
+[[- if has "messaging" ]]
+
+use App\Events\EventPublisher;
+[[- end ]]
+use App\Health\ReadinessChecks;
+use RuntimeException;
+use Tests\TestCase;
+
+final class ApiTest extends TestCase
+{
+    public function test_ping_names_the_service(): void
+    {
+        $this->getJson('/api/v1/ping')
+            ->assertOk()
+            ->assertExactJson(['service' => [[ quote .ServiceName ]], 'status' => 'UP']);
+    }
+
+    public function test_liveness(): void
+    {
+        $this->getJson('/health')->assertOk()->assertJson(['status' => 'UP']);
+    }
+
+    public function test_ready_against_the_test_database(): void
+    {
+        $this->getJson('/health/ready')
+            ->assertOk()
+            ->assertJsonPath('dependencies.database', 'UP');
+    }
+
+    public function test_readiness_reports_failing_dependencies(): void
+    {
+        $this->app->instance(ReadinessChecks::class, new ReadinessChecks([
+            'database' => fn () => throw new RuntimeException('connection refused'),
+        ]));
+
+        $this->getJson('/health/ready')
+            ->assertStatus(503)
+            ->assertJsonPath('dependencies.database', 'connection refused');
+    }
+[[- if has "messaging" ]]
+
+    public function test_publishes_events(): void
+    {
+        $publisher = new class implements EventPublisher {
+            public array $messages = [];
+
+            public function publish(string $key, string $payload): void
+            {
+                $this->messages[] = [$key, $payload];
+            }
+        };
+        $this->app->instance(EventPublisher::class, $publisher);
+
+        $this->postJson('/api/v1/events', ['key' => 'order-1', 'payload' => ['total' => 42]])
+            ->assertStatus(202);
+
+        $this->assertSame([
+            ['order-1', '{"total":42}'],
+        ], $publisher->messages);
+    }
+
+    public function test_rejects_events_without_a_key(): void
+    {
+        $this->postJson('/api/v1/events', ['payload' => []])->assertStatus(422);
+    }
+
+    public function test_reports_broker_failures(): void
+    {
+        $this->app->instance(EventPublisher::class, new class implements EventPublisher {
+            public function publish(string $key, string $payload): void
+            {
+                throw new RuntimeException('broker unavailable');
+            }
+        });
+
+        $this->postJson('/api/v1/events', ['key' => 'k', 'payload' => 1])->assertStatus(503);
+    }
+[[- end ]]
+[[- if has "cors" ]]
+
+    public function test_cors_allows_the_configured_origin(): void
+    {
+        $this->call('OPTIONS', '/api/v1/ping', server: [
+            'HTTP_ORIGIN' => 'http://localhost:3000',
+            'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'GET',
+        ])->assertHeader('Access-Control-Allow-Origin', 'http://localhost:3000');
+    }
+[[- end ]]
+}

@@ -1,0 +1,78 @@
+package main
+
+import (
+	"context"
+	"sync"
+
+	amqp "github.com/rabbitmq/amqp091-go"
+)
+
+type rabbitPublisher struct {
+	url   string
+	queue string
+
+	mu      sync.Mutex
+	conn    *amqp.Connection
+	channel *amqp.Channel
+}
+
+func newEventPublisher() eventPublisher {
+	return &rabbitPublisher{
+		url:   env("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/"),
+		queue: env("RABBITMQ_QUEUE", "[[ kebab .ServiceName ]]-events"),
+	}
+}
+
+func (p *rabbitPublisher) Publish(ctx context.Context, key string, payload []byte) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.connect(); err != nil {
+		return err
+	}
+	err := p.channel.PublishWithContext(ctx, "", p.queue, false, false, amqp.Publishing{
+		ContentType:  "application/json",
+		DeliveryMode: amqp.Persistent,
+		MessageId:    key,
+		Body:         payload,
+	})
+	if err != nil {
+		p.reset()
+	}
+	return err
+}
+
+func (p *rabbitPublisher) connect() error {
+	if p.channel != nil && !p.channel.IsClosed() {
+		return nil
+	}
+	p.reset()
+	conn, err := amqp.Dial(p.url)
+	if err != nil {
+		return err
+	}
+	channel, err := conn.Channel()
+	if err != nil {
+		_ = conn.Close()
+		return err
+	}
+	if _, err := channel.QueueDeclare(p.queue, true, false, false, false, nil); err != nil {
+		_ = conn.Close()
+		return err
+	}
+	p.conn, p.channel = conn, channel
+	return nil
+}
+
+func (p *rabbitPublisher) reset() {
+	if p.conn != nil {
+		_ = p.conn.Close()
+	}
+	p.conn, p.channel = nil, nil
+}
+
+func (p *rabbitPublisher) Close() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.reset()
+	return nil
+}

@@ -1,11 +1,85 @@
-id: "ts_Express_NPM"
+schemaVersion: 2
+id: "typescript_Express_NPM"
 stableKey: "typescript_Express_NPM"
-name: "TypeScript Express"
+name: "Express · npm"
 language: "TYPESCRIPT"
 framework: "EXPRESS"
 buildTool: "NPM"
-version: "1.0.1"
-description: "Express API with TypeScript and npm"
+version: "2.0.0"
+description: "Express 5 API in TypeScript with health checks and optional database, messaging and metrics"
+logo: "express"
+
 variables:
-  - name: SERVICE_NAME
-    required: true
+  - name: NODE_VERSION
+    label: Node.js version
+    options: ["20", "22"]
+    default: "22"
+
+features:
+  - id: database
+    label: Database
+    kind: choice
+    options:
+      - id: postgresql
+        label: PostgreSQL
+        description: node-postgres connection pool, configured by DATABASE_URL
+        dependencies:
+          - { artifact: "pg", version: "^8.13.1" }
+          - { artifact: "@types/pg", version: "^8.11.10", scope: dev }
+      - id: mysql
+        label: MySQL
+        description: mysql2 promise pool, configured by DATABASE_URL
+        dependencies:
+          - { artifact: "mysql2", version: "^3.11.5" }
+      - id: mongodb
+        label: MongoDB
+        description: Official MongoDB driver, configured by MONGODB_URI
+        dependencies:
+          - { artifact: "mongodb", version: "^6.12.0" }
+
+  - id: messaging
+    label: Messaging
+    kind: choice
+    options:
+      - id: kafka
+        label: Apache Kafka
+        description: KafkaJS producer behind POST /api/v1/events
+        dependencies:
+          - { artifact: "kafkajs", version: "^2.2.4" }
+      - id: rabbitmq
+        label: RabbitMQ
+        description: amqplib publisher with confirms behind POST /api/v1/events
+        dependencies:
+          - { artifact: "amqplib", version: "^0.10.5" }
+          - { artifact: "@types/amqplib", version: "^0.10.6", scope: dev }
+
+  - id: extras
+    label: Extras
+    kind: multi
+    options:
+      - id: metrics
+        label: Prometheus metrics
+        description: prom-client request metrics at /metrics
+        dependencies:
+          - { artifact: "prom-client", version: "^15.1.3" }
+      - id: cors
+        label: CORS
+        description: Allowed origins from CORS_ALLOWED_ORIGINS
+        dependencies:
+          - { artifact: "cors", version: "^2.8.5" }
+          - { artifact: "@types/cors", version: "^2.8.17", scope: dev }
+      - id: helmet
+        label: Security headers
+        description: Helmet defaults for HTTP security headers
+        dependencies:
+          - { artifact: "helmet", version: "^8.0.0" }
+
+ci:
+  - name: minimal
+    features: {}
+  - name: postgresql-kafka
+    features: { database: [postgresql], messaging: [kafka], extras: [metrics, cors, helmet] }
+  - name: mysql-rabbitmq
+    features: { database: [mysql], messaging: [rabbitmq] }
+  - name: mongodb
+    features: { database: [mongodb], extras: [metrics] }

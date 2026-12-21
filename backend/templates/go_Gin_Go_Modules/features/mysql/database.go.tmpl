@@ -1,0 +1,48 @@
+package main
+
+import (
+	"database/sql"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/go-sql-driver/mysql"
+)
+
+func openDatabase() (*sql.DB, error) {
+	dsn, err := mysqlDSN(env("DATABASE_URL", "mysql://app:app@localhost:3306/[[ snake .ServiceName ]]"))
+	if err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(20)
+	db.SetMaxIdleConns(5)
+	db.SetConnMaxLifetime(30 * time.Minute)
+	return db, nil
+}
+
+func closeDatabase(db *sql.DB) {
+	_ = db.Close()
+}
+
+func mysqlDSN(raw string) (string, error) {
+	if !strings.HasPrefix(raw, "mysql://") {
+		return raw, nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("parse DATABASE_URL: %w", err)
+	}
+	cfg := mysql.NewConfig()
+	cfg.Net = "tcp"
+	cfg.Addr = u.Host
+	cfg.User = u.User.Username()
+	cfg.Passwd, _ = u.User.Password()
+	cfg.DBName = strings.TrimPrefix(u.Path, "/")
+	cfg.ParseTime = true
+	return cfg.FormatDSN(), nil
+}

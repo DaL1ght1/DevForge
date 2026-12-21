@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Providers;
+
+[[- if has "messaging" ]]
+
+use App\Events\EventPublisher;
+use App\Events\RabbitPublisher;
+[[- end ]]
+use App\Health\ReadinessChecks;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\ServiceProvider;
+
+class AppServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->singleton(ReadinessChecks::class, fn () => new ReadinessChecks([
+            'database' => fn () => DB::select('select 1'),
+        ]));
+[[- if has "rabbitmq" ]]
+
+        $this->app->singleton(EventPublisher::class, fn () => new RabbitPublisher(
+            env('RABBITMQ_URL', 'amqp://guest:guest@localhost:5672/%2F'),
+            env('RABBITMQ_QUEUE', '[[ kebab .ServiceName ]]-events'),
+        ));
+[[- end ]]
+    }
+}

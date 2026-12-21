@@ -1,0 +1,77 @@
+[[- if or (has "postgresql") (has "mysql") -]]
+from collections.abc import Iterator
+
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.config import settings
+
+DRIVERS = {
+    "postgres": "postgresql+psycopg",
+    "postgresql": "postgresql+psycopg",
+    "mysql": "mysql+pymysql",
+}
+
+
+def normalize_url(raw: str) -> str:
+    scheme, separator, rest = raw.partition("://")
+    return f"{DRIVERS.get(scheme, scheme)}{separator}{rest}"
+
+
+class Database:
+    def __init__(self, url: str) -> None:
+        self.engine = create_engine(
+            normalize_url(url),
+            pool_pre_ping=True,
+            pool_size=10,
+            max_overflow=10,
+            connect_args={"connect_timeout": 3},
+        )
+        self.sessions = sessionmaker(self.engine, expire_on_commit=False)
+
+    def ping(self) -> None:
+        with self.engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+
+    def session(self) -> Iterator[Session]:
+        with self.sessions() as session:
+            yield session
+
+    def close(self) -> None:
+        self.engine.dispose()
+
+
+database = Database(settings.database_url)
+[[- else if has "mongodb" -]]
+from pymongo import MongoClient
+from pymongo.database import Database as MongoDatabase
+
+from app.config import settings
+
+
+class Database:
+    def __init__(self, uri: str) -> None:
+        self.uri = uri
+        self._client: MongoClient | None = None
+
+    @property
+    def client(self) -> MongoClient:
+        if self._client is None:
+            self._client = MongoClient(self.uri, serverSelectionTimeoutMS=3000)
+        return self._client
+
+    @property
+    def db(self) -> MongoDatabase:
+        return self.client.get_default_database(default=[[ quote (snake .ServiceName) ]])
+
+    def ping(self) -> None:
+        self.client.admin.command("ping")
+
+    def close(self) -> None:
+        if self._client is not None:
+            self._client.close()
+            self._client = None
+
+
+database = Database(settings.mongodb_uri)
+[[- end ]]

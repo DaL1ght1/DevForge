@@ -133,6 +133,8 @@ public class TemplateSynchronizerImplementation implements TemplateSynchronizer 
                         .buildTool(d.buildTool())
                         .build());
     app.setName(d.name());
+    app.setDescription(d.description());
+    app.setLogo(d.logo());
     app.setLanguage(d.language());
     app.setFramework(d.framework());
     app.setBuildTool(d.buildTool());
@@ -217,7 +219,9 @@ public class TemplateSynchronizerImplementation implements TemplateSynchronizer 
     String stableKey = dir.getFileName().toString();
     if (manifest.name().length() > 20
         || stableKey.length() > 100
-        || manifest.version().length() > 30) throw new IOException("manifest value is too long");
+        || manifest.version().length() > 30
+        || (manifest.description() != null && manifest.description().length() > 300))
+      throw new IOException("manifest value is too long");
     if (manifest.schemaVersion() >= 2) validateLayout(realDir, manifest);
     String hash = hash(realDir, realRoot);
     TemplateArchiver.Archive archive = archiver.archive(realDir);
@@ -225,6 +229,8 @@ public class TemplateSynchronizerImplementation implements TemplateSynchronizer 
         .artifactDigest(archive.digest())
         .artifactData(archive.data())
         .name(manifest.name())
+        .description(manifest.description())
+        .logo(manifest.logo())
         .stableKey(stableKey)
         .version(manifest.version())
         .language(manifest.language())

@@ -1,0 +1,47 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+)
+
+func init() {
+	gin.SetMode(gin.TestMode)
+}
+
+func serve(deps dependencies, method, path, body string) *httptest.ResponseRecorder {
+	res := httptest.NewRecorder()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	newRouter(deps).ServeHTTP(res, req)
+	return res
+}
+
+func TestPingNamesTheService(t *testing.T) {
+	res := serve(dependencies{}, http.MethodGet, "/api/v1/ping", "")
+
+	if res.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", res.Code)
+	}
+	if !strings.Contains(res.Body.String(), [[ quote .ServiceName ]]) {
+		t.Fatalf("body %q does not name the service", res.Body.String())
+	}
+}
+
+func TestReadinessReportsFailingDependencies(t *testing.T) {
+	down := readinessCheck{name: "database", check: func(context.Context) error { return errors.New("connection refused") }}
+
+	if res := serve(dependencies{}, http.MethodGet, "/health/ready", ""); res.Code != http.StatusOK {
+		t.Fatalf("ready without dependencies = %d, want 200", res.Code)
+	}
+	res := serve(dependencies{checks: []readinessCheck{down}}, http.MethodGet, "/health/ready", "")
+	if res.Code != http.StatusServiceUnavailable {
+		t.Fatalf("ready with a failing dependency = %d, want 503", res.Code)
+	}
+}

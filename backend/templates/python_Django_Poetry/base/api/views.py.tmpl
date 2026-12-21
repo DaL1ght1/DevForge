@@ -1,0 +1,65 @@
+[[ if has "messaging" -]]
+import json
+import logging
+
+[[ end -]]
+from django.conf import settings
+from django.http import HttpRequest, JsonResponse
+[[- if has "messaging" ]]
+from django.views.decorators.csrf import csrf_exempt
+[[- end ]]
+from django.views.decorators.http import require_GET[[ if has "messaging" ]], require_POST[[ end ]]
+
+from api import health
+[[- if has "messaging" ]]
+from api import events
+
+logger = logging.getLogger(__name__)
+[[- end ]]
+
+
+@require_GET
+def live(request: HttpRequest) -> JsonResponse:
+    return JsonResponse({"status": "UP"})
+
+
+@require_GET
+def ready(request: HttpRequest) -> JsonResponse:
+    results: dict[str, str] = {}
+    healthy = True
+    for name, check in health.CHECKS.items():
+        try:
+            check()
+            results[name] = "UP"
+        except Exception as error:
+            healthy = False
+            results[name] = str(error) or type(error).__name__
+    return JsonResponse(
+        {"status": "UP" if healthy else "DOWN", "dependencies": results},
+        status=200 if healthy else 503,
+    )
+
+
+@require_GET
+def ping(request: HttpRequest) -> JsonResponse:
+    return JsonResponse({"service": settings.SERVICE_NAME, "status": "UP"})
+[[- if has "messaging" ]]
+
+
+@csrf_exempt
+@require_POST
+def publish_event(request: HttpRequest) -> JsonResponse:
+    try:
+        body = json.loads(request.body or b"{}")
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Body must be JSON"}, status=400)
+    key = body.get("key") if isinstance(body, dict) else None
+    if not isinstance(key, str) or not 0 < len(key) <= 200 or "payload" not in body:
+        return JsonResponse({"error": "Expected a non-empty key and a payload"}, status=400)
+    try:
+        events.publisher().publish(key, json.dumps(body["payload"]).encode())
+    except Exception:
+        logger.exception("event could not be published")
+        return JsonResponse({"error": "Event could not be published"}, status=503)
+    return JsonResponse({"status": "accepted"}, status=202)
+[[- end ]]
