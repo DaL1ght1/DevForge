@@ -126,4 +126,48 @@ class ProvisionerTemplateClientTest {
     assertThatThrownBy(() -> client.fetchFromGithub(7, "acme", "t", "main", "x"))
         .isInstanceOf(PreviewUnavailableException.class);
   }
+
+  private static ProvisionerTemplateClient.UpgradeRequest upgrade() {
+    ProvisionerClient.RenderRequest render =
+        new ProvisionerClient.RenderRequest(
+            "orders", "spring", "1.0.0", null, null, null, null, null, null, null);
+    return new ProvisionerTemplateClient.UpgradeRequest(1, 2, "1.0.0", "1.1.0", render, render);
+  }
+
+  @Test
+  void openUpgradeSendsBothRendersAndReadsThePullRequest() {
+    server
+        .expect(requestTo("http://provisioner.test/internal/github/upgrade"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(header("X-Internal-Token", "secret"))
+        .andExpect(jsonPath("$.repositoryId").value(2))
+        .andExpect(jsonPath("$.to.templateName").value("spring"))
+        .andRespond(
+            withSuccess(
+                """
+                {"upToDate":false,"number":5,"url":"https://github.com/a/b/pull/5","reused":false,
+                 "branch":"devforge/update-1.1.0","changed":2,"conflicts":["pom.xml"],"kept":[]}
+                """,
+                MediaType.APPLICATION_JSON));
+
+    var result = client.openUpgrade(upgrade());
+
+    assertThat(result.number()).isEqualTo(5);
+    assertThat(result.conflicts()).containsExactly("pom.xml");
+    server.verify();
+  }
+
+  @Test
+  void openUpgradeReportsAMissingRepositoryAsAConflict() {
+    server
+        .expect(requestTo("http://provisioner.test/internal/github/upgrade"))
+        .andRespond(
+            withStatus(HttpStatus.NOT_FOUND)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"message\":\"the repository no longer exists\"}"));
+
+    assertThatThrownBy(() -> client.openUpgrade(upgrade()))
+        .isInstanceOf(com.example.devforge.exception.ConflictException.class)
+        .hasMessageContaining("no longer exists");
+  }
 }

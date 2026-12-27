@@ -8,4 +8,6 @@ public record UpgradeStatus(
     UUID latestVersionId,
     String latestVersion,
     boolean available,
-    boolean comparable) {}
+    boolean comparable,
+    boolean canOpenPullRequest,
+    String pullRequestUrl) {}

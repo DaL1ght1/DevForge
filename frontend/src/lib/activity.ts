@@ -18,6 +18,7 @@ const VERBS: Record<AuditAction, [string, Tone]> = {
   GITHUB_DISCONNECTED: ["disconnected GitHub account", "warn"],
   SERVICE_CREATED: ["created service", "neutral"],
   SERVICE_RETRIED: ["retried service", "neutral"],
+  SERVICE_UPDATE_PROPOSED: ["proposed a template update for", "neutral"],
   SERVICE_DELETED: ["deleted service", "warn"],
   SERVICE_PUSHED: ["pushed", "ok"],
   SERVICE_FAILED: ["could not provision", "bad"],

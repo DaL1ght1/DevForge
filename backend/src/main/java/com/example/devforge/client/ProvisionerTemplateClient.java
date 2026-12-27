@@ -26,6 +26,24 @@ public class ProvisionerTemplateClient {
 
   public record FetchedTemplate(byte[] archive, String commitSha) {}
 
+  public record UpgradeRequest(
+      long installationId,
+      long repositoryId,
+      String fromVersion,
+      String toVersion,
+      ProvisionerClient.RenderRequest from,
+      ProvisionerClient.RenderRequest to) {}
+
+  public record UpgradeResult(
+      boolean upToDate,
+      int number,
+      String url,
+      boolean reused,
+      String branch,
+      int changed,
+      java.util.List<String> conflicts,
+      java.util.List<String> kept) {}
+
   private final RestClient restClient;
   private final String internalToken;
 
@@ -107,6 +125,30 @@ public class ProvisionerTemplateClient {
     } catch (RestClientException e) {
       log.warn("Provisioner unreachable for GitHub import: {}", e.getMessage());
       throw new PreviewUnavailableException("GitHub import is unavailable", e);
+    }
+  }
+
+  public UpgradeResult openUpgrade(UpgradeRequest request) {
+    requireToken("Template updates");
+    try {
+      return restClient
+          .post()
+          .uri("/internal/github/upgrade")
+          .header("X-Internal-Token", internalToken)
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(request)
+          .retrieve()
+          .body(UpgradeResult.class);
+    } catch (HttpStatusCodeException e) {
+      int status = e.getStatusCode().value();
+      if (status == 404 || status == 422) {
+        throw new com.example.devforge.exception.ConflictException(message(e));
+      }
+      log.warn("Template update failed with {}", e.getStatusCode());
+      throw new PreviewUnavailableException("Opening the update failed: " + message(e), e);
+    } catch (RestClientException e) {
+      log.warn("Provisioner unreachable for template update: {}", e.getMessage());
+      throw new PreviewUnavailableException("Template updates are unavailable", e);
     }
   }
 

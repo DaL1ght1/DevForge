@@ -27,7 +27,8 @@ type TemplateFetcher interface {
 type Option func(*options)
 
 type options struct {
-	fetcher TemplateFetcher
+	fetcher  TemplateFetcher
+	upgrades UpgradeRepositories
 }
 
 func WithTemplateFetcher(f TemplateFetcher) Option {

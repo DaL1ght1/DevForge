@@ -58,7 +58,7 @@ In GitHub, go to **Settings → Developer settings → GitHub Apps → New GitHu
 |---|---|
 | Callback URL | `http://localhost:8080/api/v1/github/callback` |
 | Webhook URL | Your [smee.io](https://smee.io) channel, or disable webhooks for a first run |
-| Repository permissions | **Administration:** read and write, **Contents:** read and write |
+| Repository permissions | **Administration:** read and write, **Contents:** read and write, **Pull requests:** read and write (template update pull requests) |
 
 Generate a private key and save it as `backend/github-app.private-key.pem`. The `*.pem` pattern is ignored by Git. To keep a different filename, set `GITHUB_APP_KEY_FILE` in `backend/.env`.
 

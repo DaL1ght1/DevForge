@@ -394,6 +394,7 @@ export type AuditAction =
   | "GITHUB_DISCONNECTED"
   | "SERVICE_CREATED"
   | "SERVICE_RETRIED"
+  | "SERVICE_UPDATE_PROPOSED"
   | "SERVICE_DELETED"
   | "SERVICE_PUSHED"
   | "SERVICE_FAILED"
@@ -442,6 +443,18 @@ export interface UpgradeStatus {
   latestVersion: string | null;
   available: boolean;
   comparable: boolean;
+  canOpenPullRequest: boolean;
+  pullRequestUrl: string | null;
+}
+
+export interface UpgradePullRequest {
+  upToDate: boolean;
+  url: string | null;
+  number: number;
+  reused: boolean;
+  changed: number;
+  conflicts: string[];
+  kept: string[];
 }
 
 export type FileChangeKind = "ADDED" | "REMOVED" | "MODIFIED";

@@ -97,4 +97,10 @@ public class AppService {
   @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.LONGVARCHAR)
   @Column(name = "selection", columnDefinition = "TEXT")
   private String selection;
+
+  @Column(name = "update_pull_request_url", length = 500)
+  private String updatePullRequestUrl;
+
+  @Column(name = "update_pull_request_version", length = 100)
+  private String updatePullRequestVersion;
 }

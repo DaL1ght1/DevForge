@@ -52,6 +52,16 @@ func (c *Client) FetchTemplate(ctx context.Context, owner, repo, ref, folder str
 		}
 		return nil, "", fmt.Errorf("resolve %s/%s@%s: %w", owner, repo, ref, err)
 	}
+	body, err := c.downloadTarball(ctx, owner, repo, sha)
+	if err != nil {
+		return nil, "", err
+	}
+	defer func() { _ = body.Close() }()
+	data, err := ExtractTemplate(io.LimitReader(body, maxRepositoryArchiveBytes+1), sub, limits)
+	return data, sha, err
+}
+
+func (c *Client) downloadTarball(ctx context.Context, owner, repo, sha string) (io.ReadCloser, error) {
 	link, err := retryIdempotent(ctx, c, func() (string, error) {
 		u, _, err := c.ghClient.Repositories.GetArchiveLink(ctx, owner, repo, github.Tarball,
 			&github.RepositoryContentGetOptions{Ref: sha}, 3)
@@ -62,24 +72,23 @@ func (c *Client) FetchTemplate(ctx context.Context, owner, repo, ref, folder str
 	})
 	if err != nil {
 		if isNotFound(err) {
-			return nil, "", ErrRefNotFound
+			return nil, ErrRefNotFound
 		}
-		return nil, "", fmt.Errorf("archive link for %s/%s: %w", owner, repo, err)
+		return nil, fmt.Errorf("archive link for %s/%s: %w", owner, repo, err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
 	if err != nil {
-		return nil, "", fmt.Errorf("download archive: %w", err)
+		return nil, fmt.Errorf("download archive: %w", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, "", fmt.Errorf("download archive: status %d", resp.StatusCode)
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("download archive: status %d", resp.StatusCode)
 	}
-	data, err := ExtractTemplate(io.LimitReader(resp.Body, maxRepositoryArchiveBytes+1), sub, limits)
-	return data, sha, err
+	return resp.Body, nil
 }
 
 func isNotFound(err error) bool {

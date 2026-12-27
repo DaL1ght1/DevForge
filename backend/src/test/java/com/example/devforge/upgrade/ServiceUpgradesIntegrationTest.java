@@ -2,18 +2,28 @@ package com.example.devforge.upgrade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.devforge.TestcontainersConfiguration;
+import com.example.devforge.audit.AuditAction;
+import com.example.devforge.audit.AuditEventRepository;
 import com.example.devforge.client.ProvisionerClient.RenderResponse;
 import com.example.devforge.client.ProvisionerClient.RenderedFile;
 import com.example.devforge.client.ProvisionerPreviewClient;
+import com.example.devforge.client.ProvisionerTemplateClient;
+import com.example.devforge.client.ProvisionerTemplateClient.UpgradeRequest;
+import com.example.devforge.client.ProvisionerTemplateClient.UpgradeResult;
 import com.example.devforge.config.keycloak.KeycloakAdminClient;
 import com.example.devforge.dto.WorkspaceCreationDto;
 import com.example.devforge.entity.AppService;
 import com.example.devforge.entity.AppTemplate;
 import com.example.devforge.entity.BuildTool;
+import com.example.devforge.entity.ProvisioningJob;
+import com.example.devforge.entity.ProvisioningStatus;
 import com.example.devforge.entity.ServiceStatus;
 import com.example.devforge.entity.TemplateFramework;
 import com.example.devforge.entity.TemplateLanguage;
@@ -27,6 +37,7 @@ import com.example.devforge.exception.AppServiceNotFoundException;
 import com.example.devforge.exception.ConflictException;
 import com.example.devforge.repository.AppServiceRepository;
 import com.example.devforge.repository.AppTemplateRepository;
+import com.example.devforge.repository.ProvisioningJobRepository;
 import com.example.devforge.repository.TemplateVersionRepository;
 import com.example.devforge.repository.UserRepository;
 import com.example.devforge.repository.WorkspaceRepository;
@@ -36,6 +47,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -63,6 +75,7 @@ class ServiceUpgradesIntegrationTest {
 
   @MockitoBean KeycloakAdminClient keycloakAdminClient;
   @MockitoBean ProvisionerPreviewClient renderer;
+  @MockitoBean ProvisionerTemplateClient provisioner;
 
   @Autowired private ServiceUpgrades upgrades;
   @Autowired private UserRepository users;
@@ -71,6 +84,8 @@ class ServiceUpgradesIntegrationTest {
   @Autowired private AppTemplateRepository templates;
   @Autowired private TemplateVersionRepository versions;
   @Autowired private AppServiceRepository services;
+  @Autowired private ProvisioningJobRepository jobs;
+  @Autowired private AuditEventRepository auditEvents;
 
   private User owner;
   private Workspace team;
@@ -170,6 +185,84 @@ class ServiceUpgradesIntegrationTest {
 
     assertThatThrownBy(() -> upgrades.status(service.getId(), saveUser().getKeycloakId(), false))
         .isInstanceOf(AppServiceNotFoundException.class);
+  }
+
+  @Test
+  void anUpdateIsProposedAsAPullRequestAndRemembered() {
+    AppService service = pushedService();
+    publishNext("\"17\", \"21\"");
+    when(provisioner.openUpgrade(any()))
+        .thenReturn(
+            new UpgradeResult(
+                false,
+                12,
+                "https://github.com/acme/svc/pull/12",
+                false,
+                "devforge/update-1.1.0",
+                3,
+                List.of("pom.xml"),
+                List.of()));
+
+    var outcome = upgrades.openPullRequest(service.getId(), owner.getKeycloakId(), false);
+
+    assertThat(outcome.url()).isEqualTo("https://github.com/acme/svc/pull/12");
+    assertThat(outcome.conflicts()).containsExactly("pom.xml");
+    ArgumentCaptor<UpgradeRequest> sent = ArgumentCaptor.forClass(UpgradeRequest.class);
+    verify(provisioner).openUpgrade(sent.capture());
+    assertThat(sent.getValue().installationId()).isEqualTo(77L);
+    assertThat(sent.getValue().repositoryId()).isEqualTo(4242L);
+    assertThat(sent.getValue().from().templateVersion()).isEqualTo("1.0.0");
+    assertThat(sent.getValue().to().templateVersion()).isEqualTo("1.1.0");
+    assertThat(sent.getValue().to().variables()).containsEntry("JAVA_VERSION", "21");
+
+    UpgradeStatus status = upgrades.status(service.getId(), owner.getKeycloakId(), false);
+    assertThat(status.pullRequestUrl()).isEqualTo("https://github.com/acme/svc/pull/12");
+    assertThat(status.canOpenPullRequest()).isTrue();
+    assertThat(auditEvents.findAll())
+        .anyMatch(
+            e ->
+                e.getAction() == AuditAction.SERVICE_UPDATE_PROPOSED
+                    && service.getId().equals(e.getResourceId()));
+  }
+
+  @Test
+  void aRepositoryThatAlreadyHasTheChangesIsNotRecorded() {
+    AppService service = pushedService();
+    publishNext("\"17\", \"21\"");
+    when(provisioner.openUpgrade(any()))
+        .thenReturn(new UpgradeResult(true, 0, null, false, null, 0, List.of(), List.of()));
+
+    assertThat(upgrades.openPullRequest(service.getId(), owner.getKeycloakId(), false).upToDate())
+        .isTrue();
+    assertThat(services.findById(service.getId()).orElseThrow().getUpdatePullRequestUrl()).isNull();
+  }
+
+  @Test
+  void servicesWithoutARepositoryCannotOpenAPullRequest() {
+    AppService service = saveService("{\"variables\":{\"JAVA_VERSION\":\"21\"},\"features\":{}}");
+    publishNext("\"17\", \"21\"");
+
+    assertThat(upgrades.status(service.getId(), owner.getKeycloakId(), false).canOpenPullRequest())
+        .isFalse();
+    assertThatThrownBy(
+            () -> upgrades.openPullRequest(service.getId(), owner.getKeycloakId(), false))
+        .isInstanceOf(ConflictException.class)
+        .hasMessageContaining("repository");
+    verify(provisioner, never()).openUpgrade(any());
+  }
+
+  private AppService pushedService() {
+    AppService service = saveService("{\"variables\":{\"JAVA_VERSION\":\"21\"},\"features\":{}}");
+    service.setRepositoryId(4242L);
+    service.setRepositoryOwner("acme");
+    services.save(service);
+    jobs.save(
+        ProvisioningJob.builder()
+            .service(service)
+            .status(ProvisioningStatus.COMPLETED)
+            .installationId(77L)
+            .build());
+    return service;
   }
 
   private void publishNext(String javaOptions) {

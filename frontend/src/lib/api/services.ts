@@ -6,6 +6,7 @@ import {
   PreviewFileResponse,
   ServicePreviewResponse,
   UpgradeDiff,
+  UpgradePullRequest,
   UpgradeStatus,
 } from "@/types/api";
 
@@ -54,6 +55,12 @@ export const servicesApi = {
   upgradeStatus(id: string): Promise<UpgradeStatus> {
     return api.get<UpgradeStatus>(
       `/services/${encodeURIComponent(id)}/upgrade`,
+    );
+  },
+
+  openUpgradePullRequest(id: string): Promise<UpgradePullRequest> {
+    return api.post<UpgradePullRequest>(
+      `/services/${encodeURIComponent(id)}/upgrade/pull-request`,
     );
   },
 

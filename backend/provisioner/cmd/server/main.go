@@ -71,12 +71,12 @@ func main() {
 
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.NewHandler(gen, cfg.InternalAPIToken, httpapi.WithTemplateFetcher(templateFetcher{factory})),
+		Handler:           httpapi.NewHandler(gen, cfg.InternalAPIToken, httpapi.WithTemplateFetcher(templateFetcher{factory}), httpapi.WithUpgradeRepositories(upgradeRepositories{factory})),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	go func() {
-		log.Printf("Provisioner listening on :%s (/health, /internal/render, /internal/validate, /internal/github/template)", cfg.Port)
+		log.Printf("Provisioner listening on :%s (/health, /internal/render, /internal/validate, /internal/github/template, /internal/github/upgrade)", cfg.Port)
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("HTTP server error: %v", err)
 		}
@@ -88,6 +88,15 @@ func main() {
 	<-workerDone
 	worker.Close()
 	log.Println("Provisioner stopped cleanly.")
+}
+
+type upgradeRepositories struct {
+	factory *github.ClientFactory
+}
+
+func (u upgradeRepositories) ForInstallation(installationID int64) (httpapi.UpgradeRepository, error) {
+	client, _, err := u.factory.ForInstallation(installationID)
+	return client, err
 }
 
 type templateFetcher struct {

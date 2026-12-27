@@ -8,6 +8,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,6 +29,12 @@ public class UpgradeController {
   public UpgradeDiff diff(
       @AuthenticationPrincipal Jwt jwt, Authentication auth, @PathVariable UUID serviceId) {
     return upgrades.diff(serviceId, keycloakId(jwt), isAdmin(auth));
+  }
+
+  @PostMapping("/pull-request")
+  public ServiceUpgrades.PullRequestOutcome openPullRequest(
+      @AuthenticationPrincipal Jwt jwt, Authentication auth, @PathVariable UUID serviceId) {
+    return upgrades.openPullRequest(serviceId, keycloakId(jwt), isAdmin(auth));
   }
 
   private static UUID keycloakId(Jwt jwt) {

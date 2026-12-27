@@ -65,6 +65,7 @@ func NewHandler(renderer Renderer, internalToken string, opts ...Option) http.Ha
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /internal/github/template", githubTemplateHandler(o.fetcher, internalToken))
+	mux.HandleFunc("POST /internal/github/upgrade", githubUpgradeHandler(renderer, o.upgrades, internalToken))
 	mux.HandleFunc("POST /internal/validate", func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(r, internalToken) {
 			writeJSON(w, http.StatusUnauthorized, errorResponse{"invalid internal token"})

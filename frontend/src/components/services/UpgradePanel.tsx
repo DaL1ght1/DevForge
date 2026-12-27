@@ -1,9 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpCircle, FileCode2, Loader2 } from "lucide-react";
+import {
+  ArrowUpCircle,
+  ExternalLink,
+  FileCode2,
+  GitPullRequest,
+  Loader2,
+} from "lucide-react";
 import { ErrorAlert } from "@/components/common/ErrorAlert";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { servicesApi } from "@/lib/api/services";
 import { formatBytes } from "@/lib/previewTree";
 import { DiffLine, diffLines, hunks } from "@/lib/textDiff";
@@ -13,6 +19,7 @@ import type {
   PreviewFileResponse,
   UpgradeDiff,
   UpgradeFileChange,
+  UpgradePullRequest,
   UpgradeStatus,
 } from "@/types/api";
 
@@ -39,6 +46,10 @@ export function UpgradePanel({
   const [status, setStatus] = useState<UpgradeStatus | null>(null);
   const [diff, setDiff] = useState<UpgradeDiff | null>(null);
   const [comparing, setComparing] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [pullRequest, setPullRequest] = useState<UpgradePullRequest | null>(
+    null,
+  );
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
@@ -68,6 +79,20 @@ export function UpgradePanel({
     }
   };
 
+  const openPullRequest = async () => {
+    setOpening(true);
+    setError(null);
+    try {
+      setPullRequest(await servicesApi.openUpgradePullRequest(serviceId));
+    } catch (err) {
+      setError(asError(err));
+    } finally {
+      setOpening(false);
+    }
+  };
+
+  const openUrl = pullRequest?.url ?? status.pullRequestUrl;
+
   return (
     <section
       aria-labelledby="upgrade-title"
@@ -88,22 +113,113 @@ export function UpgradePanel({
             </p>
           </div>
         </div>
-        {status.comparable && !diff && (
-          <Button variant="outline" disabled={comparing} onClick={compare}>
-            {comparing ? (
-              <>
-                <Loader2 className="size-4 animate-spin" /> Rendering both
-                versions
-              </>
-            ) : (
-              "Compare versions"
-            )}
-          </Button>
-        )}
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {status.comparable && !diff && (
+            <Button variant="outline" disabled={comparing} onClick={compare}>
+              {comparing ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" /> Rendering both
+                  versions
+                </>
+              ) : (
+                "Compare versions"
+              )}
+            </Button>
+          )}
+          {openUrl ? (
+            <a
+              href={openUrl}
+              target="_blank"
+              rel="noreferrer"
+              className={buttonClasses("primary")}
+            >
+              <GitPullRequest className="size-4" /> View pull request
+              <ExternalLink className="size-3.5" />
+            </a>
+          ) : (
+            status.canOpenPullRequest &&
+            !pullRequest?.upToDate && (
+              <Button disabled={opening} onClick={openPullRequest}>
+                {opening ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" /> Merging into
+                    your repository
+                  </>
+                ) : (
+                  <>
+                    <GitPullRequest className="size-4" /> Open pull request
+                  </>
+                )}
+              </Button>
+            )
+          )}
+        </div>
       </div>
       {error && <ErrorAlert error={error} className="mx-5 mb-5" />}
+      {pullRequest && <PullRequestSummary result={pullRequest} />}
       {diff && <DiffView diff={diff} />}
     </section>
+  );
+}
+
+function PullRequestSummary({ result }: { result: UpgradePullRequest }) {
+  if (result.upToDate) {
+    return (
+      <p className="border-t border-line px-5 py-4 text-sm text-ink-2">
+        Your repository already contains every change from this version. No pull
+        request was needed.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-3 border-t border-line px-5 py-4 text-sm text-ink-2">
+      <p>
+        {result.reused
+          ? `Pull request #${result.number} was updated`
+          : `Pull request #${result.number} is open`}{" "}
+        with {result.changed} {result.changed === 1 ? "file" : "files"}.{" "}
+        {result.conflicts.length === 0
+          ? "Every change merged cleanly."
+          : "Some files changed both in your repository and in the template."}
+      </p>
+      {result.conflicts.length > 0 && (
+        <FileList
+          title="Resolve the conflict markers in"
+          paths={result.conflicts}
+          className="text-warn"
+        />
+      )}
+      {result.kept.length > 0 && (
+        <FileList
+          title="Left untouched because they could not be merged"
+          paths={result.kept}
+          className="text-ink-3"
+        />
+      )}
+    </div>
+  );
+}
+
+function FileList({
+  title,
+  paths,
+  className,
+}: {
+  title: string;
+  paths: string[];
+  className: string;
+}) {
+  return (
+    <div>
+      <p className="mb-1 text-ink">{title}</p>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[13px]">
+        {paths.map((p) => (
+          <li key={p} className={className}>
+            {p}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
