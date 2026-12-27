@@ -56,6 +56,20 @@ export interface TemplateVersionResponse {
   createdAt: string;
 }
 
+export interface TemplateIssue {
+  severity: "error" | "warning";
+  path: string;
+  message: string;
+}
+
+export interface TemplateUploadResponse {
+  template: AppTemplateResponse;
+  version: TemplateVersionResponse;
+  createdTemplate: boolean;
+  unchanged: boolean;
+  warnings: TemplateIssue[];
+}
+
 export type TemplateVersionStatus = "DRAFT" | "PUBLISHED" | "DEPRECATED";
 
 export type TemplateScope = "ALL" | "WORKSPACE" | "PUBLIC";

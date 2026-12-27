@@ -126,6 +126,14 @@ export const api = {
     });
   },
 
+  postForm<T>(
+    endpoint: string,
+    form: FormData,
+    options?: RequestOptions,
+  ): Promise<T> {
+    return request<T>(endpoint, { ...options, method: "POST", body: form });
+  },
+
   put<T>(
     endpoint: string,
     body?: unknown,

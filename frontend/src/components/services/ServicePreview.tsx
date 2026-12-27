@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -30,9 +30,10 @@ import type {
 
 const DEBOUNCE_MS = 600;
 
-type PreviewSource =
+type PreviewSource = (
   | { kind: "service"; request: AppServiceCreationDto | null }
-  | { kind: "application"; request: ApplicationCreationDto | null };
+  | { kind: "application"; request: ApplicationCreationDto | null }
+) & { onRendered?: (preview: ServicePreviewResponse) => void };
 
 const previewApis = {
   service: servicesApi,
@@ -66,6 +67,10 @@ export function ServicePreview(source: PreviewSource) {
   } | null>(null);
   const [files, setFiles] = useState<Record<string, FileState>>({});
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const onRendered = useRef(source.onRendered);
+  useEffect(() => {
+    onRendered.current = source.onRendered;
+  });
 
   useEffect(() => {
     if (!requestKey) return;
@@ -73,7 +78,10 @@ export function ServicePreview(source: PreviewSource) {
     const timer = setTimeout(() => {
       previewApi
         .preview(JSON.parse(requestKey), controller.signal)
-        .then((preview) => setState({ key: requestKey, preview, error: null }))
+        .then((preview) => {
+          setState({ key: requestKey, preview, error: null });
+          onRendered.current?.(preview);
+        })
         .catch((err: unknown) => {
           if (controller.signal.aborted) return;
           setState({

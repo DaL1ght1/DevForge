@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Boxes,
+  LayoutTemplate,
   CornerDownLeft,
   LogOut,
   Network,
@@ -117,6 +118,14 @@ export function CommandPalette({
         label: "Applications",
         icon: Network,
         run: go("/applications"),
+      },
+      {
+        id: "templates",
+        group: "Go to",
+        label: "Templates",
+        hint: "Browse, upload and publish templates",
+        icon: LayoutTemplate,
+        run: go("/templates"),
       },
       {
         id: "workspaces",

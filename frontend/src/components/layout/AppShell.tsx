@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   Boxes,
+  LayoutTemplate,
   LogOut,
   Menu,
   Network,
@@ -33,6 +34,7 @@ const PUBLIC_PATHS = [
 const NAV = [
   { href: "/services", label: "Services", icon: Boxes },
   { href: "/applications", label: "Applications", icon: Network },
+  { href: "/templates", label: "Templates", icon: LayoutTemplate },
   { href: "/workspaces", label: "Workspaces", icon: Users },
 ];
 
