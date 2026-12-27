@@ -183,7 +183,7 @@ class WorkspaceTemplateIntegrationTest {
         .isEqualTo(TemplateVisibility.REVIEW);
     assertThat(listed(outsider, null, TemplateScope.PUBLIC)).doesNotContain(template.getId());
 
-    templateService.review(template.getId(), true);
+    templateService.review(template.getId(), true, owner.getKeycloakId());
 
     assertThat(listed(outsider, null, TemplateScope.PUBLIC)).contains(template.getId());
     assertThat(templateService.getTemplate(template.getId(), outsider.getKeycloakId()).getId())

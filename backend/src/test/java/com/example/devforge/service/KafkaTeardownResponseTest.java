@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import com.example.devforge.audit.AuditLog;
 import com.example.devforge.client.ProvisionerClient.ProvisionResponse;
 import com.example.devforge.entity.AppService;
 import com.example.devforge.entity.ProvisioningAction;
@@ -39,7 +40,8 @@ class KafkaTeardownResponseTest {
           mock(ApplicationRepository.class),
           jobs,
           teardown,
-          events);
+          events,
+          mock(AuditLog.class));
 
   private final UUID serviceId = UUID.randomUUID();
   private final UUID jobId = UUID.randomUUID();

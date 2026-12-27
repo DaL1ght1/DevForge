@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
+import com.example.devforge.audit.AuditLog;
 import com.example.devforge.client.ProvisionerClient;
 import com.example.devforge.client.ServiceBlueprintResolver;
 import com.example.devforge.client.TemplateContextResolver;
@@ -80,7 +81,8 @@ class AppServiceImplementationTest {
           mock(TemplateAccess.class),
           mock(ServiceTeardown.class),
           mock(OutboxEventRepository.class),
-          JsonMapper.builder().build());
+          JsonMapper.builder().build(),
+          mock(AuditLog.class));
 
   private final UUID userKeycloakId = UUID.randomUUID();
   private final UUID templateVersionId = UUID.randomUUID();

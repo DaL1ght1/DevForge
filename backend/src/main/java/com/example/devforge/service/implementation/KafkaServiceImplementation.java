@@ -1,5 +1,9 @@
 package com.example.devforge.service.implementation;
 
+import com.example.devforge.audit.AuditAction;
+import com.example.devforge.audit.AuditLog;
+import com.example.devforge.audit.AuditLog.Target;
+import com.example.devforge.audit.AuditResource;
 import com.example.devforge.client.ProvisionerClient;
 import com.example.devforge.entity.AppService;
 import com.example.devforge.entity.Application;
@@ -43,6 +47,7 @@ public class KafkaServiceImplementation implements KafkaService {
   private final ProvisioningJobRepository provisioningJobRepository;
   private final ServiceTeardown serviceTeardown;
   private final ApplicationEventPublisher events;
+  private final AuditLog audit;
 
   @Override
   public void sendProvisionRequest(
@@ -135,6 +140,13 @@ public class KafkaServiceImplementation implements KafkaService {
     job.setCompletedAt(Instant.now());
     provisioningJobRepository.save(job);
     appServiceRepository.save(service);
+    boolean pushed = service.getStatus() == ServiceStatus.PUSHED;
+    audit.record(
+        service.getWorkspace(),
+        null,
+        pushed ? AuditAction.SERVICE_PUSHED : AuditAction.SERVICE_FAILED,
+        new Target(AuditResource.SERVICE, service.getId(), service.getName()),
+        outcome(pushed, response));
     log.info(
         "Service [{}] updated to status [{}] with repo [{}]",
         service.getName(),
@@ -215,11 +227,25 @@ public class KafkaServiceImplementation implements KafkaService {
     provisioningJobRepository.save(job);
     applicationRepository.save(application);
     appServiceRepository.saveAll(services);
+    audit.record(
+        application.getWorkspace(),
+        null,
+        completed ? AuditAction.APPLICATION_PUSHED : AuditAction.APPLICATION_FAILED,
+        new Target(AuditResource.APPLICATION, application.getId(), application.getName()),
+        outcome(completed, response));
     log.info(
         "Application [{}] updated to status [{}] with repo [{}]",
         application.getName(),
         application.getStatus(),
         application.getRepositoryUrl());
+  }
+
+  private static java.util.Map<String, String> outcome(
+      boolean pushed, ProvisionerClient.ProvisionResponse response) {
+    String value = pushed ? response.repositoryUrl() : response.errorMessage();
+    if (value == null) return java.util.Map.of();
+    if (value.length() > 500) value = value.substring(0, 500);
+    return java.util.Map.of(pushed ? "repository" : "error", value);
   }
 
   private Optional<ProvisioningJob> findJob(ProvisionerClient.ProvisionResponse response) {

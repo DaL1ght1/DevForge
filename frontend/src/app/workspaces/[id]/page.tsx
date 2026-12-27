@@ -1,5 +1,8 @@
 "use client";
 
+import { ActivityFeed } from "@/components/activity/ActivityFeed";
+import { activityApi } from "@/lib/api/activity";
+import { hasRole } from "@/lib/workspaceRoles";
 import Link from "next/link";
 import { Page, PageHeader } from "@/components/layout/PageHeader";
 import {
@@ -131,6 +134,29 @@ function WorkspaceDetail() {
           callbackMessage={callback}
         />
         <MembersCard workspace={workspace} onLeft={() => void handleLeft()} />
+        <section aria-labelledby="activity-title" className="pt-4">
+          <h2
+            id="activity-title"
+            className="mb-4 font-condensed text-2xl font-bold text-ink"
+          >
+            Activity
+          </h2>
+          <ActivityFeed
+            key={workspace.id}
+            load={(filter, cursor) =>
+              activityApi.workspace(workspace.id, filter, cursor)
+            }
+            controls={
+              hasRole(workspace, "ADMIN")
+                ? {
+                    exportUrl: (filter) =>
+                      activityApi.exportUrl(workspace.id, filter),
+                  }
+                : undefined
+            }
+            emptyText="Nothing has happened here yet. Creating services, inviting people and connecting GitHub all show up in this feed."
+          />
+        </section>
       </div>
     </Page>
   );

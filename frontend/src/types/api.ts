@@ -385,3 +385,52 @@ export interface GithubInstallationCandidateResponse {
 export interface GithubRedirectResponse {
   url: string;
 }
+
+export type AuditAction =
+  | "WORKSPACE_CREATED"
+  | "MEMBER_ADDED"
+  | "MEMBER_REMOVED"
+  | "GITHUB_CONNECTED"
+  | "GITHUB_DISCONNECTED"
+  | "SERVICE_CREATED"
+  | "SERVICE_RETRIED"
+  | "SERVICE_DELETED"
+  | "SERVICE_PUSHED"
+  | "SERVICE_FAILED"
+  | "APPLICATION_CREATED"
+  | "APPLICATION_PUSHED"
+  | "APPLICATION_FAILED"
+  | "TEMPLATE_UPLOADED"
+  | "TEMPLATE_IMPORTED"
+  | "TEMPLATE_PUBLISHED"
+  | "TEMPLATE_DEPRECATED"
+  | "TEMPLATE_SHARING_REQUESTED"
+  | "TEMPLATE_MADE_PRIVATE"
+  | "TEMPLATE_APPROVED"
+  | "TEMPLATE_REJECTED";
+
+export type AuditResource =
+  "WORKSPACE" | "MEMBER" | "GITHUB" | "SERVICE" | "APPLICATION" | "TEMPLATE";
+
+export interface AuditEvent {
+  id: string;
+  action: AuditAction;
+  resourceType: AuditResource;
+  resourceId: string | null;
+  resourceName: string | null;
+  actorName: string | null;
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AuditFeed {
+  items: AuditEvent[];
+  nextCursor: string | null;
+}
+
+export interface AuditFilter {
+  resourceType?: AuditResource;
+  actor?: string;
+  from?: string;
+  to?: string;
+}

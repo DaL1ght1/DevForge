@@ -6,7 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.when;
 
+import com.example.devforge.audit.AuditLog;
 import com.example.devforge.client.ServiceBlueprintResolver;
 import com.example.devforge.entity.AppService;
 import com.example.devforge.entity.Application;
@@ -53,7 +55,8 @@ class AppServiceDeleteTest {
           mock(TemplateAccess.class),
           teardown,
           mock(OutboxEventRepository.class),
-          JsonMapper.builder().build());
+          JsonMapper.builder().build(),
+          mock(AuditLog.class));
 
   private final UUID user = UUID.randomUUID();
   private final UUID serviceId = UUID.randomUUID();
@@ -63,6 +66,11 @@ class AppServiceDeleteTest {
 
   @BeforeEach
   void setUp() {
+    when(workspaceService.requireRole(any(), any(), any()))
+        .thenReturn(
+            com.example.devforge.entity.WorkspaceMember.builder()
+                .user(com.example.devforge.entity.User.builder().username("admin").build())
+                .build());
     appService = AppService.builder().id(serviceId).name("billing").workspace(workspace).build();
     when(repository.findById(serviceId)).thenReturn(Optional.of(appService));
   }

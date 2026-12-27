@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import com.example.devforge.audit.AuditLog;
 import com.example.devforge.dto.WorkspaceCreationDto;
 import com.example.devforge.dto.WorkspaceMemberAddDto;
 import com.example.devforge.entity.User;
@@ -32,7 +33,11 @@ class WorkspaceServiceImplementationTest {
   private final UserRepository userRepository = mock(UserRepository.class);
   private final WorkspaceServiceImplementation service =
       new WorkspaceServiceImplementation(
-          workspaceRepository, memberRepository, userRepository, mock(WorkspaceMapper.class));
+          workspaceRepository,
+          memberRepository,
+          userRepository,
+          mock(WorkspaceMapper.class),
+          mock(AuditLog.class));
 
   private final UUID workspaceId = UUID.randomUUID();
   private final UUID callerKeycloakId = UUID.randomUUID();

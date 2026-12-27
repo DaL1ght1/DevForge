@@ -1,5 +1,9 @@
 package com.example.devforge.service.implementation;
 
+import com.example.devforge.audit.AuditAction;
+import com.example.devforge.audit.AuditLog;
+import com.example.devforge.audit.AuditLog.Target;
+import com.example.devforge.audit.AuditResource;
 import com.example.devforge.client.ApplicationBlueprintResolver;
 import com.example.devforge.client.ApplicationBlueprintResolver.ApplicationBlueprint;
 import com.example.devforge.client.ApplicationBlueprintResolver.ServiceEntry;
@@ -59,6 +63,7 @@ public class ApplicationServiceImplementation implements ApplicationService {
   private final ApplicationBlueprintResolver blueprints;
   private final TemplateAccess templateAccess;
   private final ApplicationEventPublisher eventPublisher;
+  private final AuditLog audit;
 
   @Override
   @Transactional
@@ -158,6 +163,12 @@ public class ApplicationServiceImplementation implements ApplicationService {
                 "private",
                 ProvisioningAction.PROVISION.name(),
                 null)));
+    audit.record(
+        workspace,
+        user,
+        AuditAction.APPLICATION_CREATED,
+        new Target(AuditResource.APPLICATION, application.getId(), application.getName()),
+        java.util.Map.of("services", saved.stream().map(AppService::getName).toList()));
     log.info(
         "Application {} saved with {} services, provisioning requested",
         application.getName(),

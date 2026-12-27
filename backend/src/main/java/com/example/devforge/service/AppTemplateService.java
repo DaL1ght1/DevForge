@@ -38,5 +38,5 @@ public interface AppTemplateService {
 
   Page<AppTemplate> listAwaitingReview(Pageable pageable);
 
-  AppTemplate review(UUID templateId, boolean approve);
+  AppTemplate review(UUID templateId, boolean approve, UUID keycloakId);
 }

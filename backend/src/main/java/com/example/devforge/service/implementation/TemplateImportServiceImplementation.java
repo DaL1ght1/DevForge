@@ -1,5 +1,9 @@
 package com.example.devforge.service.implementation;
 
+import com.example.devforge.audit.AuditAction;
+import com.example.devforge.audit.AuditLog;
+import com.example.devforge.audit.AuditLog.Target;
+import com.example.devforge.audit.AuditResource;
 import com.example.devforge.client.ProvisionerTemplateClient;
 import com.example.devforge.client.TemplateValidationReport;
 import com.example.devforge.dto.TemplateData;
@@ -60,6 +64,7 @@ public class TemplateImportServiceImplementation implements TemplateImportServic
   private final AppTemplateRepository templates;
   private final TemplateVersionRepository versions;
   private final TransactionTemplate transactions;
+  private final AuditLog audit;
 
   @Override
   public ImportResult upload(UUID workspaceId, UUID keycloakId, InputStream archive) {
@@ -181,6 +186,19 @@ public class TemplateImportServiceImplementation implements TemplateImportServic
                 .active(false)
                 .createdBy(user)
                 .build());
+    java.util.Map<String, Object> details = new java.util.LinkedHashMap<>();
+    details.put("version", data.version());
+    if (source.repository() != null) details.put("repository", source.repository());
+    if (source.ref() != null) details.put("ref", source.ref());
+    if (source.path() != null) details.put("path", source.path());
+    audit.record(
+        workspace,
+        user,
+        source.type() == TemplateSourceType.GITHUB
+            ? AuditAction.TEMPLATE_IMPORTED
+            : AuditAction.TEMPLATE_UPLOADED,
+        new Target(AuditResource.TEMPLATE, template.getId(), template.getName()),
+        details);
     return new ImportResult(version, existing.isEmpty(), false, warnings);
   }
 

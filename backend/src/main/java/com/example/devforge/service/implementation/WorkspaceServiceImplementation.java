@@ -1,5 +1,9 @@
 package com.example.devforge.service.implementation;
 
+import com.example.devforge.audit.AuditAction;
+import com.example.devforge.audit.AuditLog;
+import com.example.devforge.audit.AuditLog.Target;
+import com.example.devforge.audit.AuditResource;
 import com.example.devforge.dto.WorkspaceCreationDto;
 import com.example.devforge.dto.WorkspaceMemberAddDto;
 import com.example.devforge.dto.WorkspaceMemberResponse;
@@ -40,6 +44,7 @@ public class WorkspaceServiceImplementation implements WorkspaceService {
   private final WorkspaceMemberRepository memberRepository;
   private final UserRepository userRepository;
   private final WorkspaceMapper workspaceMapper;
+  private final AuditLog audit;
 
   @Override
   @Transactional
@@ -101,6 +106,11 @@ public class WorkspaceServiceImplementation implements WorkspaceService {
                 .user(user)
                 .role(WorkspaceRole.OWNER)
                 .build());
+    audit.record(
+        workspace,
+        user,
+        AuditAction.WORKSPACE_CREATED,
+        new Target(AuditResource.WORKSPACE, workspace.getId(), workspace.getName()));
     log.info("User {} created organization workspace {}", user.getId(), workspace.getId());
     return workspaceMapper.toResponse(owner);
   }
@@ -157,6 +167,12 @@ public class WorkspaceServiceImplementation implements WorkspaceService {
                 .user(user)
                 .role(dto.role())
                 .build());
+    audit.record(
+        caller.getWorkspace(),
+        caller.getUser(),
+        AuditAction.MEMBER_ADDED,
+        new Target(AuditResource.MEMBER, user.getId(), user.getUsername()),
+        java.util.Map.of("role", dto.role().name()));
     return workspaceMapper.toMemberResponse(member);
   }
 
@@ -185,6 +201,15 @@ public class WorkspaceServiceImplementation implements WorkspaceService {
       throw new ConflictException("A workspace must keep at least one owner");
     }
     memberRepository.delete(target);
+    audit.record(
+        caller.getWorkspace(),
+        caller.getUser(),
+        AuditAction.MEMBER_REMOVED,
+        new Target(
+            AuditResource.MEMBER,
+            userId,
+            target.getUser() == null ? null : target.getUser().getUsername()),
+        java.util.Map.of("left", leavingSelf));
   }
 
   private User requireUser(UUID keycloakId) {

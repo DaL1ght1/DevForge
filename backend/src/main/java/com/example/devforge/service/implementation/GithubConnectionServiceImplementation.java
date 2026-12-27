@@ -2,6 +2,10 @@ package com.example.devforge.service.implementation;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
+import com.example.devforge.audit.AuditAction;
+import com.example.devforge.audit.AuditLog;
+import com.example.devforge.audit.AuditLog.Target;
+import com.example.devforge.audit.AuditResource;
 import com.example.devforge.config.github.GithubApiClient;
 import com.example.devforge.config.github.GithubApiClient.InstallationInfo;
 import com.example.devforge.config.github.GithubAppProperties;
@@ -39,6 +43,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 @Slf4j
@@ -55,6 +60,8 @@ public class GithubConnectionServiceImplementation implements GithubConnectionSe
   private final UserRepository userRepository;
   private final WorkspaceService workspaceService;
   private final GithubInstallationMapper installationMapper;
+  private final AuditLog audit;
+  private final TransactionTemplate transactions;
 
   @Value("${devforge.frontend-url}")
   private String frontendUrl;
@@ -204,13 +211,21 @@ public class GithubConnectionServiceImplementation implements GithubConnectionSe
         installationRepository
             .findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("GitHub connection not found"));
+    User actor;
     try {
-      workspaceService.requireRole(
-          installation.getWorkspace().getId(), keycloakId, WorkspaceRole.ADMIN);
+      actor =
+          workspaceService
+              .requireRole(installation.getWorkspace().getId(), keycloakId, WorkspaceRole.ADMIN)
+              .getUser();
     } catch (WorkspaceNotFoundException e) {
       throw new ResourceNotFoundException("GitHub connection not found");
     }
     installationRepository.delete(installation);
+    audit.record(
+        installation.getWorkspace(),
+        actor,
+        AuditAction.GITHUB_DISCONNECTED,
+        new Target(AuditResource.GITHUB, installation.getId(), installation.getAccountLogin()));
     log.info("Unlinked GitHub installation {}", installation.getInstallationId());
   }
 
@@ -268,7 +283,18 @@ public class GithubConnectionServiceImplementation implements GithubConnectionSe
     installation.setStatus(GithubInstallationStatus.ACTIVE);
     installation.setWorkspace(workspace);
     installation.setConnectedBy(user);
-    GithubInstallation saved = installationRepository.save(installation);
+    GithubInstallation saved =
+        transactions.execute(
+            _ -> {
+              GithubInstallation stored = installationRepository.save(installation);
+              audit.record(
+                  workspace,
+                  user,
+                  AuditAction.GITHUB_CONNECTED,
+                  new Target(AuditResource.GITHUB, stored.getId(), info.accountLogin()),
+                  java.util.Map.of("account", info.accountType().name()));
+              return stored;
+            });
     log.info(
         "Linked GitHub installation {} ({}) to workspace {}",
         installationId,

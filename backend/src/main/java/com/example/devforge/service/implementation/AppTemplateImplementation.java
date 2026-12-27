@@ -1,5 +1,9 @@
 package com.example.devforge.service.implementation;
 
+import com.example.devforge.audit.AuditAction;
+import com.example.devforge.audit.AuditLog;
+import com.example.devforge.audit.AuditLog.Target;
+import com.example.devforge.audit.AuditResource;
 import com.example.devforge.dto.TemplateFilter;
 import com.example.devforge.dto.TemplateOptionsResponse;
 import com.example.devforge.dto.TemplateScope;
@@ -41,6 +45,8 @@ public class AppTemplateImplementation implements AppTemplateService {
   private final TemplateManifestCache manifests;
   private final TemplateAccess access;
   private final WorkspaceService workspaces;
+  private final AuditLog audit;
+  private final com.example.devforge.repository.UserRepository users;
 
   @Override
   @Transactional(readOnly = true)
@@ -149,7 +155,9 @@ public class AppTemplateImplementation implements AppTemplateService {
     template.setFramework(manifest.framework());
     template.setBuildTool(manifest.buildTool());
     appTemplateRepository.save(template);
-    return templateVersionRepository.save(version);
+    TemplateVersion saved = templateVersionRepository.save(version);
+    record(template, keycloakId, AuditAction.TEMPLATE_PUBLISHED, version.getVersion());
+    return saved;
   }
 
   @Override
@@ -171,6 +179,8 @@ public class AppTemplateImplementation implements AppTemplateService {
                 templateVersionRepository.save(next);
               });
     }
+    record(
+        version.getTemplate(), keycloakId, AuditAction.TEMPLATE_DEPRECATED, version.getVersion());
     return version;
   }
 
@@ -180,6 +190,7 @@ public class AppTemplateImplementation implements AppTemplateService {
       UUID templateId, TemplateVisibility requested, UUID keycloakId) {
     AppTemplate template = find(templateId);
     access.requireManager(template, keycloakId);
+    TemplateVisibility before = template.getVisibility();
     switch (requested) {
       case PRIVATE -> template.setVisibility(TemplateVisibility.PRIVATE);
       case PUBLIC -> {
@@ -189,6 +200,15 @@ public class AppTemplateImplementation implements AppTemplateService {
       }
       case REVIEW ->
           throw new IllegalArgumentException("Ask for PUBLIC; an admin then reviews the template");
+    }
+    if (template.getVisibility() != before) {
+      record(
+          template,
+          keycloakId,
+          template.getVisibility() == TemplateVisibility.PRIVATE
+              ? AuditAction.TEMPLATE_MADE_PRIVATE
+              : AuditAction.TEMPLATE_SHARING_REQUESTED,
+          null);
     }
     return appTemplateRepository.save(template);
   }
@@ -201,13 +221,28 @@ public class AppTemplateImplementation implements AppTemplateService {
 
   @Override
   @Transactional
-  public AppTemplate review(UUID templateId, boolean approve) {
+  public AppTemplate review(UUID templateId, boolean approve, UUID keycloakId) {
     AppTemplate template = find(templateId);
     if (template.getVisibility() != TemplateVisibility.REVIEW) {
       throw new ConflictException("This template is not waiting for review");
     }
     template.setVisibility(approve ? TemplateVisibility.PUBLIC : TemplateVisibility.PRIVATE);
+    record(
+        template,
+        keycloakId,
+        approve ? AuditAction.TEMPLATE_APPROVED : AuditAction.TEMPLATE_REJECTED,
+        null);
     return appTemplateRepository.save(template);
+  }
+
+  private void record(AppTemplate template, UUID keycloakId, AuditAction action, String version) {
+    if (template.getWorkspace() == null) return;
+    audit.record(
+        template.getWorkspace(),
+        users.findByKeycloakId(keycloakId).orElse(null),
+        action,
+        new Target(AuditResource.TEMPLATE, template.getId(), template.getName()),
+        version == null ? java.util.Map.of() : java.util.Map.of("version", version));
   }
 
   private TemplateVersion managedVersion(UUID templateId, UUID versionId, UUID keycloakId) {

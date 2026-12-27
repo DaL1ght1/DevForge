@@ -13,6 +13,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -39,7 +41,10 @@ public class TemplateAdminController {
   @PostMapping("/{id}/review")
   @PreAuthorize("hasRole('ADMIN')")
   public AppTemplateResponse review(
-      @PathVariable UUID id, @RequestBody @Valid TemplateReviewRequest request) {
-    return mapper.toResponse(templates.review(id, request.approve()));
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID id,
+      @RequestBody @Valid TemplateReviewRequest request) {
+    UUID admin = UUID.fromString(java.util.Objects.requireNonNull(jwt.getSubject()));
+    return mapper.toResponse(templates.review(id, request.approve(), admin));
   }
 }

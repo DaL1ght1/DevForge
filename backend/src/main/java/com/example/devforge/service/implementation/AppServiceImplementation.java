@@ -1,5 +1,9 @@
 package com.example.devforge.service.implementation;
 
+import com.example.devforge.audit.AuditAction;
+import com.example.devforge.audit.AuditLog;
+import com.example.devforge.audit.AuditLog.Target;
+import com.example.devforge.audit.AuditResource;
 import com.example.devforge.client.ProvisionerClient;
 import com.example.devforge.client.ServiceBlueprintResolver;
 import com.example.devforge.client.ServiceBlueprintResolver.Blueprint;
@@ -64,6 +68,7 @@ public class AppServiceImplementation implements AppServiceService {
   private final ServiceTeardown serviceTeardown;
   private final OutboxEventRepository outboxEvents;
   private final JsonMapper jsonMapper;
+  private final AuditLog audit;
 
   @Override
   @Transactional
@@ -140,6 +145,16 @@ public class AppServiceImplementation implements AppServiceService {
             ProvisioningAction.PROVISION.name(),
             null);
     eventPublisher.publishEvent(new ProvisionRequestedEvent(provRequest));
+    audit.record(
+        workspace,
+        user,
+        AuditAction.SERVICE_CREATED,
+        new Target(AuditResource.SERVICE, saved.getId(), saved.getName()),
+        java.util.Map.of(
+            "template",
+            templateVersion.getTemplate().getName(),
+            "version",
+            templateVersion.getVersion()));
     log.info(
         "Service {} saved with id {}, provisioning requested", ctx.serviceName(), saved.getId());
     return saved;
@@ -175,9 +190,12 @@ public class AppServiceImplementation implements AppServiceService {
         appServiceRepository
             .findById(serviceId)
             .orElseThrow(() -> new AppServiceNotFoundException(serviceId));
+    User actor;
     try {
-      workspaceService.requireRole(
-          service.getWorkspace().getId(), userKeycloakId, WorkspaceRole.ADMIN);
+      actor =
+          workspaceService
+              .requireRole(service.getWorkspace().getId(), userKeycloakId, WorkspaceRole.ADMIN)
+              .getUser();
     } catch (WorkspaceNotFoundException e) {
       throw new AppServiceNotFoundException(serviceId);
     }
@@ -244,6 +262,11 @@ public class AppServiceImplementation implements AppServiceService {
                 previous.visibility(),
                 ProvisioningAction.PROVISION.name(),
                 null)));
+    audit.record(
+        service.getWorkspace(),
+        actor,
+        AuditAction.SERVICE_RETRIED,
+        new Target(AuditResource.SERVICE, service.getId(), service.getName()));
     log.info("Retrying provisioning of service {} with job {}", serviceId, job.getId());
     return service;
   }
@@ -255,9 +278,12 @@ public class AppServiceImplementation implements AppServiceService {
         appServiceRepository
             .findById(serviceId)
             .orElseThrow(() -> new AppServiceNotFoundException(serviceId));
+    User actor;
     try {
-      workspaceService.requireRole(
-          service.getWorkspace().getId(), userKeycloakId, WorkspaceRole.ADMIN);
+      actor =
+          workspaceService
+              .requireRole(service.getWorkspace().getId(), userKeycloakId, WorkspaceRole.ADMIN)
+              .getUser();
     } catch (WorkspaceNotFoundException e) {
       throw new AppServiceNotFoundException(serviceId);
     }
@@ -271,6 +297,14 @@ public class AppServiceImplementation implements AppServiceService {
       return DeleteOutcome.QUEUED;
     }
     ProvisioningAction mode = permanent ? ProvisioningAction.DELETE : ProvisioningAction.ARCHIVE;
+    audit.record(
+        service.getWorkspace(),
+        actor,
+        AuditAction.SERVICE_DELETED,
+        new Target(AuditResource.SERVICE, service.getId(), service.getName()),
+        java.util.Map.of(
+            "repository",
+            service.getRepositoryId() == null ? "none" : permanent ? "deleted" : "archived"));
 
     if (service.getRepositoryId() != null) {
       serviceTeardown.enqueue(service, mode);

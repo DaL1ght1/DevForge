@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.when;
 
+import com.example.devforge.audit.AuditLog;
 import com.example.devforge.client.ProvisionerClient;
 import com.example.devforge.client.ServiceBlueprintResolver;
 import com.example.devforge.dto.ProvisionRequestedEvent;
@@ -63,7 +65,8 @@ class AppServiceRetryTest {
           mock(TemplateAccess.class),
           mock(ServiceTeardown.class),
           outbox,
-          jsonMapper);
+          jsonMapper,
+          mock(AuditLog.class));
 
   private final UUID user = UUID.randomUUID();
   private final UUID serviceId = UUID.randomUUID();
@@ -78,6 +81,11 @@ class AppServiceRetryTest {
 
   @BeforeEach
   void setUp() {
+    when(workspaceService.requireRole(any(), any(), any()))
+        .thenReturn(
+            com.example.devforge.entity.WorkspaceMember.builder()
+                .user(com.example.devforge.entity.User.builder().username("admin").build())
+                .build());
     appService =
         AppService.builder()
             .id(serviceId)

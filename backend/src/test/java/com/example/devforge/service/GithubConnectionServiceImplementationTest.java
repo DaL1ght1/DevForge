@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import com.example.devforge.audit.AuditLog;
 import com.example.devforge.config.github.GithubApiClient;
 import com.example.devforge.config.github.GithubApiClient.InstallationInfo;
 import com.example.devforge.config.github.GithubAppProperties;
@@ -35,6 +36,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 class GithubConnectionServiceImplementationTest {
@@ -61,7 +64,9 @@ class GithubConnectionServiceImplementationTest {
           installationRepository,
           userRepository,
           workspaceService,
-          mock(GithubInstallationMapper.class));
+          mock(GithubInstallationMapper.class),
+          mock(AuditLog.class),
+          new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
   private final UUID keycloakId = UUID.randomUUID();
   private final User user = User.builder().id(UUID.randomUUID()).keycloakId(keycloakId).build();

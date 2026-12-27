@@ -1,5 +1,7 @@
 "use client";
 
+import { ActivityFeed } from "@/components/activity/ActivityFeed";
+import { activityApi } from "@/lib/api/activity";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -286,7 +288,22 @@ export default function ServiceDetailPage() {
       </section>
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <TitleBlock service={service} templateName={key} />
+        <div className="min-w-0 space-y-10">
+          <TitleBlock service={service} templateName={key} />
+          <section aria-labelledby="service-activity">
+            <h2
+              id="service-activity"
+              className="mb-4 font-condensed text-2xl font-bold text-ink"
+            >
+              Activity
+            </h2>
+            <ActivityFeed
+              key={`${service.id}:${service.status}`}
+              load={(_, cursor) => activityApi.service(service.id, cursor)}
+              emptyText="No recorded activity for this service yet."
+            />
+          </section>
+        </div>
         <aside className="space-y-3">
           <h2 className="font-condensed text-2xl font-bold text-ink">
             Deployments

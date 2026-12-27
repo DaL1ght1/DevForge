@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import com.example.devforge.audit.AuditLog;
 import com.example.devforge.client.ServiceBlueprintResolver;
 import com.example.devforge.client.TemplateContextResolver;
 import com.example.devforge.dto.AppServiceCreationDto;
@@ -72,7 +73,8 @@ class AppServiceImplementationAuthorizationTest {
           mock(TemplateAccess.class),
           mock(ServiceTeardown.class),
           mock(OutboxEventRepository.class),
-          JsonMapper.builder().build());
+          JsonMapper.builder().build(),
+          mock(AuditLog.class));
 
   private final UUID userA = UUID.randomUUID();
   private final UUID orgId = UUID.randomUUID();
