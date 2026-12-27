@@ -207,6 +207,28 @@ public class GlobalExceptionHandler {
     return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
   }
 
+  @ExceptionHandler(TemplateRejectedException.class)
+  public ResponseEntity<ApiErrorResponse> handleTemplateRejected(
+      TemplateRejectedException ex, HttpServletRequest request) {
+    java.util.Map<String, String> issues = new java.util.LinkedHashMap<>();
+    ex.getIssues()
+        .forEach(
+            issue ->
+                issues.merge(
+                    issue.path() == null || issue.path().isBlank() ? "." : issue.path(),
+                    issue.message(),
+                    (a, b) -> a + "; " + b));
+    ApiErrorResponse error =
+        new ApiErrorResponse(
+            java.time.LocalDateTime.now(),
+            HttpStatus.UNPROCESSABLE_ENTITY.value(),
+            "Template Rejected",
+            ex.getMessage(),
+            request.getRequestURI(),
+            issues.isEmpty() ? null : issues);
+    return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(error);
+  }
+
   @ExceptionHandler(IllegalArgumentException.class)
   public ResponseEntity<ApiErrorResponse> handleIllegalArgument(
       IllegalArgumentException ex, HttpServletRequest request) {

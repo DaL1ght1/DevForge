@@ -2,8 +2,13 @@ package com.example.devforge.template;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
 
 import com.example.devforge.TestcontainersConfiguration;
+import com.example.devforge.client.ProvisionerPreviewClient;
+import com.example.devforge.client.TemplateValidationReport;
 import com.example.devforge.config.keycloak.KeycloakAdminClient;
 import com.example.devforge.dto.TemplateScope;
 import com.example.devforge.dto.WorkspaceCreationDto;
@@ -20,14 +25,20 @@ import com.example.devforge.entity.User;
 import com.example.devforge.entity.Workspace;
 import com.example.devforge.entity.WorkspaceRole;
 import com.example.devforge.exception.AppTemplateNotFoundException;
+import com.example.devforge.exception.ConflictException;
 import com.example.devforge.exception.InvalidTemplateSelectionException;
+import com.example.devforge.exception.TemplateRejectedException;
 import com.example.devforge.exception.UnauthorizedAccessException;
 import com.example.devforge.repository.AppTemplateRepository;
 import com.example.devforge.repository.TemplateVersionRepository;
 import com.example.devforge.repository.UserRepository;
 import com.example.devforge.repository.WorkspaceRepository;
 import com.example.devforge.service.AppTemplateService;
+import com.example.devforge.service.TemplateImportService;
+import com.example.devforge.service.TemplateImportService.ImportResult;
 import com.example.devforge.service.WorkspaceService;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +66,9 @@ class WorkspaceTemplateIntegrationTest {
       """;
 
   @MockitoBean KeycloakAdminClient keycloakAdminClient;
+  @MockitoBean ProvisionerPreviewClient provisioner;
+
+  @Autowired private TemplateImportService imports;
 
   @Autowired private UserRepository users;
   @Autowired private WorkspaceService workspaces;
@@ -197,6 +211,119 @@ class WorkspaceTemplateIntegrationTest {
     assertThatThrownBy(() -> access.requireUsableIn(draftVersion, team))
         .isInstanceOf(InvalidTemplateSelectionException.class)
         .hasMessageContaining("draft");
+  }
+
+  private static final TemplateValidationReport CLEAN =
+      new TemplateValidationReport(
+          List.of(
+              new TemplateValidationReport.Issue(
+                  "warning", "template.yaml", "variable X is never used")),
+          1,
+          2,
+          10);
+
+  private static byte[] upload(String version, String name, String readme) throws IOException {
+    String manifest =
+        "schemaVersion: 2\nstableKey: team-svc\nname: \""
+            + name
+            + "\"\nversion: \""
+            + version
+            + "\"\nlanguage: JAVA\nframework: SPRING_BOOT\nbuildTool: MAVEN\n"
+            + "description: Team service\nlogo: spring\n";
+    return TemplateArchiveExtractorTest.zip(
+        TemplateArchiveExtractorTest.files(
+            "team-svc/template.yaml", manifest, "team-svc/base/README.md", readme));
+  }
+
+  private ImportResult importAs(User user, byte[] zip) {
+    return imports.upload(team.getId(), user.getKeycloakId(), new ByteArrayInputStream(zip));
+  }
+
+  @Test
+  void anUploadBecomesAPrivateDraftOfANewTemplate() throws IOException {
+    when(provisioner.validate(any(), eq("team-svc"))).thenReturn(CLEAN);
+
+    ImportResult result = importAs(owner, upload("1.0.0", "Team Svc", "hello"));
+
+    assertThat(result.createdTemplate()).isTrue();
+    assertThat(result.warnings()).hasSize(1);
+    TemplateVersion version = versions.findById(result.version().getId()).orElseThrow();
+    assertThat(version.getStatus()).isEqualTo(TemplateVersionStatus.DRAFT);
+    assertThat(version.isActive()).isFalse();
+    assertThat(version.getArtifactDigest()).hasSize(64);
+    AppTemplate stored =
+        templates.findByWorkspaceIdAndStableKey(team.getId(), "team-svc").orElseThrow();
+    assertThat(stored.getVisibility()).isEqualTo(TemplateVisibility.PRIVATE);
+    assertThat(stored.getSourceType()).isEqualTo(TemplateSourceType.UPLOAD);
+    assertThat(listed(member, team.getId(), TemplateScope.ALL)).doesNotContain(stored.getId());
+  }
+
+  @Test
+  void reuploadingIsIdempotentAndChangedContentNeedsANewVersion() throws IOException {
+    when(provisioner.validate(any(), eq("team-svc"))).thenReturn(CLEAN);
+    ImportResult first = importAs(owner, upload("1.0.0", "Team Svc", "hello"));
+
+    ImportResult again = importAs(owner, upload("1.0.0", "Team Svc", "hello"));
+    assertThat(again.unchanged()).isTrue();
+    assertThat(again.version().getId()).isEqualTo(first.version().getId());
+
+    assertThatThrownBy(() -> importAs(owner, upload("1.0.0", "Team Svc", "changed")))
+        .isInstanceOf(ConflictException.class)
+        .hasMessageContaining("bump version");
+
+    ImportResult next = importAs(owner, upload("1.1.0", "Team Svc", "changed"));
+    assertThat(next.createdTemplate()).isFalse();
+    assertThat(next.version().getTemplate().getId())
+        .isEqualTo(first.version().getTemplate().getId());
+  }
+
+  @Test
+  void templatesWithProblemsAreRejectedAndNothingIsStored() throws IOException {
+    when(provisioner.validate(any(), eq("team-svc")))
+        .thenReturn(
+            new TemplateValidationReport(
+                List.of(
+                    new TemplateValidationReport.Issue(
+                        "error", "base/a.tmpl", "uses .Vars.X, which is not declared")),
+                0,
+                2,
+                10));
+
+    assertThatThrownBy(() -> importAs(owner, upload("1.0.0", "Team Svc", "hello")))
+        .isInstanceOfSatisfying(
+            TemplateRejectedException.class,
+            e -> assertThat(e.getIssues()).extracting("path").containsExactly("base/a.tmpl"));
+    assertThat(templates.findByWorkspaceIdAndStableKey(team.getId(), "team-svc")).isEmpty();
+  }
+
+  @Test
+  void brokenManifestsAreRejectedBeforeTheProvisionerIsCalled() throws IOException {
+    byte[] zip =
+        TemplateArchiveExtractorTest.zip(
+            TemplateArchiveExtractorTest.files("template.yaml", "name: [unclosed"));
+
+    assertThatThrownBy(() -> importAs(owner, zip)).isInstanceOf(TemplateRejectedException.class);
+  }
+
+  @Test
+  void onlyWorkspaceAdminsCanUpload() throws IOException {
+    byte[] zip = upload("1.0.0", "Team Svc", "hello");
+
+    assertThatThrownBy(() -> importAs(member, zip)).isInstanceOf(UnauthorizedAccessException.class);
+  }
+
+  @Test
+  void publishingAnUploadMakesItUsableAndAppliesItsManifest() throws IOException {
+    when(provisioner.validate(any(), eq("team-svc"))).thenReturn(CLEAN);
+    ImportResult result = importAs(owner, upload("1.0.0", "Team Svc", "hello"));
+    UUID templateId = result.version().getTemplate().getId();
+    ImportResult renamed = importAs(owner, upload("1.1.0", "Team Svc Renamed", "v2"));
+
+    templateService.publish(templateId, renamed.version().getId(), owner.getKeycloakId());
+
+    assertThat(templates.findById(templateId).orElseThrow().getName())
+        .isEqualTo("Team Svc Renamed");
+    assertThat(listed(member, team.getId(), TemplateScope.ALL)).contains(templateId);
   }
 
   private List<UUID> listed(User user, UUID workspaceId, TemplateScope scope) {

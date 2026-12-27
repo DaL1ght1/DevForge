@@ -29,6 +29,7 @@ public class TemplateManifestParser {
 
   public static final Pattern FEATURE_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{0,49}$");
 
+  public static final Pattern STABLE_KEY = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$");
   private static final Pattern LOGO = Pattern.compile("^[a-z0-9][a-z0-9-]{0,29}$");
   private static final Pattern VARIABLE_NAME = Pattern.compile("^[A-Z][A-Z0-9_]{0,49}$");
   private static final Set<String> DEPENDENCY_SCOPES =
@@ -66,8 +67,17 @@ public class TemplateManifestParser {
         enumValue(BuildTool.class, required(raw, "buildTool", "build_tool")),
         optional(raw, "description"),
         logo(optional(raw, "logo")),
+        stableKey(optional(raw, "stableKey")),
         variables(raw.get("variables")),
         features);
+  }
+
+  private static String stableKey(String value) {
+    if (value != null && !STABLE_KEY.matcher(value).matches()) {
+      throw new InvalidTemplateManifestException(
+          "stableKey may only use letters, digits, dots, hyphens and underscores");
+    }
+    return value;
   }
 
   private static String logo(String value) {

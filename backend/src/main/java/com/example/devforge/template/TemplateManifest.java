@@ -15,6 +15,7 @@ public record TemplateManifest(
     BuildTool buildTool,
     String description,
     String logo,
+    String stableKey,
     List<Variable> variables,
     List<FeatureGroup> features) {
 

@@ -4,9 +4,9 @@ import com.example.devforge.dto.TemplateData;
 import com.example.devforge.dto.TemplateSynchronizationResult;
 import com.example.devforge.entity.*;
 import com.example.devforge.repository.AppTemplateRepository;
-import com.example.devforge.repository.TemplateArtifactRepository;
 import com.example.devforge.repository.TemplateVersionRepository;
 import com.example.devforge.service.TemplateSynchronizer;
+import com.example.devforge.template.TemplateArtifacts;
 import com.example.devforge.template.TemplatePackager;
 import java.io.IOException;
 import java.nio.file.*;
@@ -31,7 +31,7 @@ public class TemplateSynchronizerImplementation implements TemplateSynchronizer 
   private final TemplateVersionRepository versions;
   private final TransactionTemplate transactionTemplate;
   private final TemplatePackager packager;
-  private final TemplateArtifactRepository artifacts;
+  private final TemplateArtifacts artifactStore;
   private final DataSource dataSource;
 
   private static final long SYNC_LOCK_KEY = 0x5D3F0E7A11L;
@@ -141,7 +141,7 @@ public class TemplateSynchronizerImplementation implements TemplateSynchronizer 
         versions.findByTemplateIdAndContentHash(app.getId(), d.hash());
     if (existing.isPresent()) {
       if (existing.get().getArtifactDigest() != null) return false;
-      saveArtifact(d);
+      artifactStore.save(d);
       existing.get().setArtifactDigest(d.artifactDigest());
       versions.save(existing.get());
       return true;
@@ -151,14 +151,14 @@ public class TemplateSynchronizerImplementation implements TemplateSynchronizer 
     if (sameVersion.isPresent()) {
       TemplateVersion row = sameVersion.get();
       if (row.getArtifactDigest() != null) throw new VersionNotBumpedException(d.version());
-      saveArtifact(d);
+      artifactStore.save(d);
       row.setContentHash(d.hash());
       row.setManifest(d.manifest());
       row.setArtifactDigest(d.artifactDigest());
       versions.save(row);
       return true;
     }
-    saveArtifact(d);
+    artifactStore.save(d);
     TemplateVersion prior = versions.findFirstByTemplateIdAndActiveTrue(app.getId()).orElse(null);
     TemplateVersion current =
         TemplateVersion.builder()
@@ -187,15 +187,5 @@ public class TemplateSynchronizerImplementation implements TemplateSynchronizer 
               + version
               + " is already synchronized; bump `version` in template.yaml");
     }
-  }
-
-  private void saveArtifact(TemplateData d) {
-    if (artifacts.existsById(d.artifactDigest())) return;
-    artifacts.saveAndFlush(
-        TemplateArtifact.builder()
-            .digest(d.artifactDigest())
-            .sizeBytes(d.artifactData().length)
-            .data(d.artifactData())
-            .build());
   }
 }

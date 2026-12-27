@@ -17,6 +17,11 @@ public interface AppTemplateRepository
 
   Optional<AppTemplate> findByStableKeyAndWorkspaceIsNull(String stableKey);
 
+  Optional<AppTemplate> findByWorkspaceIdAndStableKey(UUID workspaceId, String stableKey);
+
+  boolean existsByWorkspaceIdAndNameAndStableKeyNot(
+      UUID workspaceId, String name, String stableKey);
+
   @EntityGraph(attributePaths = {"workspace"})
   Page<AppTemplate> findAllByVisibility(TemplateVisibility visibility, Pageable pageable);
 }

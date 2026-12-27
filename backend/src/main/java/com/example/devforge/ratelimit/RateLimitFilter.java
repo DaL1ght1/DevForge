@@ -38,7 +38,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
           new Policy(
               "create",
               "POST",
-              List.of("/services", "/applications", "/services/*/retry"),
+              List.of(
+                  "/services",
+                  "/applications",
+                  "/services/*/retry",
+                  "/workspaces/*/templates/upload"),
               Scope.USER),
           new Policy(
               "auth",

@@ -1,12 +1,16 @@
 package httpapi
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
+	"regexp"
 	"slices"
 	"time"
 	"unicode/utf8"
@@ -19,7 +23,11 @@ const (
 	maxRequestBytes   = 1 << 20
 	maxInlineFileSize = 256 << 10
 	renderTimeout     = 10 * time.Second
+	maxArchiveBytes   = 25 << 20
+	validateTimeout   = 20 * time.Second
 )
+
+var folderName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$`)
 
 type Renderer interface {
 	Render(ctx context.Context, req model.GenerationRequest) (*generator.Project, error)
@@ -43,13 +51,47 @@ type errorResponse struct {
 	Message string `json:"message"`
 }
 
+func authorized(r *http.Request, internalToken string) bool {
+	return internalToken != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Internal-Token")), []byte(internalToken)) == 1
+}
+
 func NewHandler(renderer Renderer, internalToken string) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /internal/validate", func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(r, internalToken) {
+			writeJSON(w, http.StatusUnauthorized, errorResponse{"invalid internal token"})
+			return
+		}
+		folder := r.URL.Query().Get("folder")
+		if !folderName.MatchString(folder) {
+			writeJSON(w, http.StatusBadRequest, errorResponse{"folder must be a template folder name"})
+			return
+		}
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxArchiveBytes))
+		if err != nil {
+			writeJSON(w, http.StatusRequestEntityTooLarge, errorResponse{"template archive is too large"})
+			return
+		}
+		archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{"body is not a zip archive"})
+			return
+		}
+		done := make(chan generator.Report, 1)
+		go func() { done <- generator.Validate(archive, folder, generator.DefaultLimits) }()
+		select {
+		case report := <-done:
+			writeJSON(w, http.StatusOK, report)
+		case <-time.After(validateTimeout):
+			log.Printf("[Validate] Validation of %s timed out", folder)
+			writeJSON(w, http.StatusGatewayTimeout, errorResponse{"template validation timed out"})
+		}
+	})
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "UP"})
 	})
 	mux.HandleFunc("POST /internal/render", func(w http.ResponseWriter, r *http.Request) {
-		if internalToken == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Internal-Token")), []byte(internalToken)) != 1 {
+		if !authorized(r, internalToken) {
 			writeJSON(w, http.StatusUnauthorized, errorResponse{"invalid internal token"})
 			return
 		}

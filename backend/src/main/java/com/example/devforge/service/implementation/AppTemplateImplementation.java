@@ -140,6 +140,15 @@ public class AppTemplateImplementation implements AppTemplateService {
             });
     version.setStatus(TemplateVersionStatus.PUBLISHED);
     version.setActive(true);
+    TemplateManifest manifest = manifests.get(version);
+    AppTemplate template = version.getTemplate();
+    template.setName(manifest.name());
+    template.setDescription(manifest.description());
+    template.setLogo(manifest.logo());
+    template.setLanguage(manifest.language());
+    template.setFramework(manifest.framework());
+    template.setBuildTool(manifest.buildTool());
+    appTemplateRepository.save(template);
     return templateVersionRepository.save(version);
   }
 
