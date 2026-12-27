@@ -108,6 +108,7 @@ public class AppServiceImplementation implements AppServiceService {
     service.setOwner(user);
     service.setWorkspace(workspace);
     service.setTemplateVersion(templateVersion);
+    service.setSelection(jsonMapper.writeValueAsString(selection));
     service.setStatus(ServiceStatus.CREATING);
     service.setRepositoryOwner(installation.getAccountLogin());
     AppService saved = appServiceRepository.save(service);

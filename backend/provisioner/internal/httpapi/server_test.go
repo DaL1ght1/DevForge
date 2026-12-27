@@ -2,8 +2,10 @@ package httpapi
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -71,6 +73,12 @@ func TestRenderReturnsFilesWithInlineTextOnly(t *testing.T) {
 	}
 	if f := byPath["big.txt"]; !f.Omitted || f.Content != "" || f.Size != maxInlineFileSize+1 {
 		t.Fatalf("big = %+v", f)
+	}
+	if byPath["README.md"].Sha256 != fmt.Sprintf("%x", sha256.Sum256([]byte("# orders"))) {
+		t.Fatalf("README hash = %s", byPath["README.md"].Sha256)
+	}
+	if byPath["big.txt"].Sha256 == "" || len(byPath["logo.png"].Sha256) != 64 {
+		t.Fatal("every file, inline or not, needs a hash")
 	}
 	if resp.TotalBytes != 8+5+maxInlineFileSize+1 {
 		t.Fatalf("totalBytes = %d", resp.TotalBytes)

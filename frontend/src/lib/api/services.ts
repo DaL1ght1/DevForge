@@ -5,6 +5,8 @@ import {
   Page,
   PreviewFileResponse,
   ServicePreviewResponse,
+  UpgradeDiff,
+  UpgradeStatus,
 } from "@/types/api";
 
 export const servicesApi = {
@@ -46,6 +48,18 @@ export const servicesApi = {
     return api.get<PreviewFileResponse>(
       `/services/preview/${encodeURIComponent(previewId)}/file?path=${encodeURIComponent(path)}`,
       { signal },
+    );
+  },
+
+  upgradeStatus(id: string): Promise<UpgradeStatus> {
+    return api.get<UpgradeStatus>(
+      `/services/${encodeURIComponent(id)}/upgrade`,
+    );
+  },
+
+  upgradeDiff(id: string): Promise<UpgradeDiff> {
+    return api.get<UpgradeDiff>(
+      `/services/${encodeURIComponent(id)}/upgrade/diff`,
     );
   },
 

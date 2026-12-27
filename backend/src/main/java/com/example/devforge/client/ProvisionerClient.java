@@ -63,7 +63,13 @@ public class ProvisionerClient {
       int port) {}
 
   public record RenderedFile(
-      String path, String origin, int size, boolean binary, String content, boolean omitted) {}
+      String path,
+      String origin,
+      int size,
+      boolean binary,
+      String content,
+      boolean omitted,
+      String sha256) {}
 
   public record RenderResponse(List<RenderedFile> files, long totalBytes) {}
 

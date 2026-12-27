@@ -10,6 +10,9 @@ public interface ServicePreviewService {
 
   ServicePreviewResponse preview(UUID keycloakId, AppServiceCreationDto dto);
 
+  /** Renders without template access checks: the caller already authorized the service. */
+  ServicePreviewResponse previewOwnService(UUID keycloakId, AppServiceCreationDto dto);
+
   ServicePreviewResponse previewApplication(UUID keycloakId, ApplicationCreationDto dto);
 
   PreviewFileResponse file(UUID keycloakId, String previewId, String path);

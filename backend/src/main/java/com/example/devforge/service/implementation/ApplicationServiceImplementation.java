@@ -48,6 +48,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 @Slf4j
 @Service
@@ -64,6 +65,7 @@ public class ApplicationServiceImplementation implements ApplicationService {
   private final TemplateAccess templateAccess;
   private final ApplicationEventPublisher eventPublisher;
   private final AuditLog audit;
+  private final JsonMapper jsonMapper;
 
   @Override
   @Transactional
@@ -120,6 +122,7 @@ public class ApplicationServiceImplementation implements ApplicationService {
                   .name(entry.name())
                   .description(entry.blueprint().context().description())
                   .templateVersion(entry.blueprint().templateVersion())
+                  .selection(jsonMapper.writeValueAsString(entry.blueprint().selection()))
                   .owner(user)
                   .workspace(workspace)
                   .application(application)

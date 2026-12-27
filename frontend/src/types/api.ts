@@ -434,3 +434,30 @@ export interface AuditFilter {
   from?: string;
   to?: string;
 }
+
+export interface UpgradeStatus {
+  currentVersionId: string;
+  currentVersion: string;
+  latestVersionId: string | null;
+  latestVersion: string | null;
+  available: boolean;
+  comparable: boolean;
+}
+
+export type FileChangeKind = "ADDED" | "REMOVED" | "MODIFIED";
+
+export interface UpgradeFileChange {
+  path: string;
+  change: FileChangeKind;
+  binary: boolean;
+  size: number;
+}
+
+export interface UpgradeDiff {
+  fromVersion: string;
+  toVersion: string;
+  fromPreviewId: string;
+  toPreviewId: string;
+  changes: UpgradeFileChange[];
+  unchanged: number;
+}

@@ -4,9 +4,11 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -40,6 +42,7 @@ type PreviewFile struct {
 	Binary  bool   `json:"binary"`
 	Content string `json:"content,omitempty"`
 	Omitted bool   `json:"omitted"`
+	Sha256  string `json:"sha256"`
 }
 
 type PreviewResponse struct {
@@ -131,6 +134,7 @@ func toPreview(project *generator.Project) PreviewResponse {
 			Origin: f.Origin,
 			Size:   len(f.Content),
 			Binary: isBinary(f.Content),
+			Sha256: fmt.Sprintf("%x", sha256.Sum256(f.Content)),
 		}
 		switch {
 		case file.Binary:

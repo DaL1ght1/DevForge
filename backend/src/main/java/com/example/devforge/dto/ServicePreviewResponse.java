@@ -11,5 +11,5 @@ public record ServicePreviewResponse(
     List<PreviewFileEntry> files) {
 
   public record PreviewFileEntry(
-      String path, String origin, int size, boolean binary, boolean omitted) {}
+      String path, String origin, int size, boolean binary, boolean omitted, String sha256) {}
 }

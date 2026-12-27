@@ -93,4 +93,8 @@ public class AppService {
 
   @Column(name = "port")
   private Integer port;
+
+  @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.LONGVARCHAR)
+  @Column(name = "selection", columnDefinition = "TEXT")
+  private String selection;
 }

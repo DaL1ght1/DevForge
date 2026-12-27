@@ -1,5 +1,6 @@
 "use client";
 
+import { UpgradePanel } from "@/components/services/UpgradePanel";
 import { ActivityFeed } from "@/components/activity/ActivityFeed";
 import { activityApi } from "@/lib/api/activity";
 import Link from "next/link";
@@ -286,6 +287,13 @@ export default function ServiceDetailPage() {
         )}
         <ErrorAlert error={retryError} className="mt-4" />
       </section>
+
+      {service.status === "PUSHED" && (
+        <UpgradePanel
+          serviceId={service.id}
+          templateName={key ?? "The template"}
+        />
+      )}
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-10">

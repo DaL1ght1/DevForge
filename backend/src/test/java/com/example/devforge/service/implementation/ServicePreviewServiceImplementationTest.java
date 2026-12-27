@@ -264,14 +264,16 @@ class ServicePreviewServiceImplementationTest {
   private static ProvisionerClient.RenderResponse rendered() {
     return new ProvisionerClient.RenderResponse(
         List.of(
-            new ProvisionerClient.RenderedFile("pom.xml", "base", 10, false, "<project/>", false),
+            new ProvisionerClient.RenderedFile(
+                "pom.xml", "base", 10, false, "<project/>", false, "a"),
             new ProvisionerClient.RenderedFile(
                 "src/main/resources/db/migration/V1__init.sql",
                 "feature:flyway",
                 20,
                 false,
                 "CREATE TABLE x();",
-                false)),
+                false,
+                "b")),
         30);
   }
 

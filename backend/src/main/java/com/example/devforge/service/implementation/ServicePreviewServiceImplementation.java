@@ -113,6 +113,17 @@ public class ServicePreviewServiceImplementation implements ServicePreviewServic
 
   @Override
   @Transactional(readOnly = true)
+  public ServicePreviewResponse previewOwnService(UUID keycloakId, AppServiceCreationDto dto) {
+    Blueprint blueprint = blueprints.resolve(dto);
+    return cachedPreview(
+        keycloakId,
+        blueprint.templateVersion().getTemplate().getName(),
+        blueprint.templateVersion().getVersion(),
+        blueprint.renderRequest());
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public ServicePreviewResponse previewApplication(UUID keycloakId, ApplicationCreationDto dto) {
     ApplicationBlueprint blueprint = applicationBlueprints.resolve(dto);
     blueprint
@@ -219,7 +230,10 @@ public class ServicePreviewServiceImplementation implements ServicePreviewServic
         rendered.files().size(),
         rendered.totalBytes(),
         rendered.files().stream()
-            .map(f -> new PreviewFileEntry(f.path(), f.origin(), f.size(), f.binary(), f.omitted()))
+            .map(
+                f ->
+                    new PreviewFileEntry(
+                        f.path(), f.origin(), f.size(), f.binary(), f.omitted(), f.sha256()))
             .toList());
   }
 }
