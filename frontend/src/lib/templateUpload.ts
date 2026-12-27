@@ -1,6 +1,7 @@
 import { ApiClientError } from "./api/client";
+import type { TemplateImportJobResponse } from "@/types/api";
 
-export const UPLOAD_STAGES = [
+const CHECKS = [
   { id: "unpack", label: "Unpack", detail: "Safe paths, 2,000 files, 20 MB" },
   {
     id: "manifest",
@@ -15,7 +16,18 @@ export const UPLOAD_STAGES = [
   { id: "store", label: "Save draft", detail: "Private until you publish" },
 ] as const;
 
-export type UploadStage = (typeof UPLOAD_STAGES)[number]["id"];
+export const UPLOAD_STAGES = CHECKS;
+
+export const GITHUB_STAGES = [
+  {
+    id: "fetch",
+    label: "Download",
+    detail: "Through the workspace's GitHub app",
+  },
+  ...CHECKS,
+] as const;
+
+export type UploadStage = (typeof GITHUB_STAGES)[number]["id"];
 
 export interface UploadProblem {
   path: string;
@@ -37,6 +49,53 @@ export function checkFile(file: File): string | null {
   return null;
 }
 
+const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+
+/** Accepts owner/name or a github.com URL, including /tree/<ref>/<folder> links. */
+export function parseRepository(
+  input: string,
+): { repository: string; ref?: string; path?: string } | null {
+  let value = input.trim().replace(/\.git$/, "");
+  const url = value.match(
+    /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/]+\/[^/]+)(?:\/tree\/([^/]+)(?:\/(.+))?)?\/?$/,
+  );
+  if (url) {
+    value = url[1];
+    if (!REPOSITORY.test(value)) return null;
+    return {
+      repository: value,
+      ...(url[2] ? { ref: url[2] } : {}),
+      ...(url[3] ? { path: url[3].replace(/\/$/, "") } : {}),
+    };
+  }
+  return REPOSITORY.test(value) ? { repository: value } : null;
+}
+
+const FETCH_MESSAGES = [
+  "repository or ref not found",
+  "no template.yaml in that folder",
+  "template folder is too large",
+  "template folder contains",
+  "folder must be",
+  "Downloading from GitHub",
+  "GitHub import",
+];
+
+function stageOf(
+  message: string,
+  status: number | null,
+  problems: UploadProblem[],
+): UploadStage {
+  if (FETCH_MESSAGES.some((m) => message.startsWith(m))) return "fetch";
+  if (status === 409 || /bump version|already named/.test(message))
+    return "store";
+  if (problems.length > 0) return "render";
+  if (message.startsWith("template.yaml")) return "manifest";
+  if (message.startsWith("Template validation")) return "render";
+  if (status === 503) return "render";
+  return "unpack";
+}
+
 /** Maps the API's answer to the check that stopped the upload. */
 export function describeFailure(error: unknown): UploadFailure {
   if (!(error instanceof ApiClientError)) {
@@ -49,19 +108,24 @@ export function describeFailure(error: unknown): UploadFailure {
   const problems = Object.entries(error.validationErrors ?? {}).map(
     ([path, message]) => ({ path, message }),
   );
-  const message = error.message;
-  if (error.status === 409) return { stage: "store", message, problems };
-  if (problems.length > 0) return { stage: "render", message, problems };
-  if (message.startsWith("template.yaml")) {
-    return { stage: "manifest", message, problems };
-  }
-  if (error.status === 503) {
-    return {
-      stage: "render",
-      message:
-        "The template checker is not reachable right now. Try again in a minute.",
-      problems,
-    };
-  }
-  return { stage: "unpack", message, problems };
+  const message =
+    error.status === 503
+      ? "The template checker is not reachable right now. Try again in a minute."
+      : error.message;
+  return {
+    stage: stageOf(error.message, error.status, problems),
+    message,
+    problems,
+  };
+}
+
+export function describeJobFailure(
+  job: TemplateImportJobResponse,
+): UploadFailure {
+  const problems = job.issues.map(({ path, message }) => ({
+    path: path || ".",
+    message,
+  }));
+  const message = job.message ?? "The import failed";
+  return { stage: stageOf(message, null, problems), message, problems };
 }

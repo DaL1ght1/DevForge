@@ -85,7 +85,7 @@ export default function TemplatesPage() {
           <TemplateDock
             workspaceId={activeWorkspace.id}
             workspaceName={activeWorkspace.name}
-            onUploaded={() => {
+            onImported={() => {
               if (tab === "WORKSPACE") setReload((n) => n + 1);
             }}
           />

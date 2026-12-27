@@ -7,6 +7,8 @@ import {
   TemplateLanguage,
   TemplateOptionsResponse,
   TemplateScope,
+  TemplateImportJobResponse,
+  TemplateImportRequest,
   TemplateSynchronizationResult,
   TemplateUploadResponse,
   TemplateVersionResponse,
@@ -56,6 +58,25 @@ export const templatesApi = {
     return api.postForm<TemplateUploadResponse>(
       `/workspaces/${encodeURIComponent(workspaceId)}/templates/upload`,
       form,
+    );
+  },
+
+  importFromGithub(
+    workspaceId: string,
+    request: TemplateImportRequest,
+  ): Promise<TemplateImportJobResponse> {
+    return api.post<TemplateImportJobResponse>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/templates/import`,
+      request,
+    );
+  },
+
+  importStatus(
+    workspaceId: string,
+    jobId: string,
+  ): Promise<TemplateImportJobResponse> {
+    return api.get<TemplateImportJobResponse>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/templates/imports/${encodeURIComponent(jobId)}`,
     );
   },
 

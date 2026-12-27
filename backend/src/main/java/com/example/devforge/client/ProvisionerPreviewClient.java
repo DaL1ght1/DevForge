@@ -72,34 +72,6 @@ public class ProvisionerPreviewClient {
     }
   }
 
-  public TemplateValidationReport validate(byte[] archive, String folder) {
-    if (internalToken == null || internalToken.isBlank()) {
-      throw new PreviewUnavailableException(
-          "Template validation is not configured (INTERNAL_API_TOKEN)");
-    }
-    try {
-      TemplateValidationReport report =
-          restClient
-              .post()
-              .uri(uri -> uri.path("/internal/validate").queryParam("folder", folder).build())
-              .header("X-Internal-Token", internalToken)
-              .contentType(MediaType.APPLICATION_OCTET_STREAM)
-              .body(archive)
-              .retrieve()
-              .body(TemplateValidationReport.class);
-      if (report == null) {
-        throw new PreviewUnavailableException("Provisioner returned an empty validation report");
-      }
-      return report;
-    } catch (HttpStatusCodeException e) {
-      log.warn("Provisioner validation failed with {}", e.getStatusCode());
-      throw new PreviewUnavailableException("Template validation is unavailable", e);
-    } catch (RestClientException e) {
-      log.warn("Provisioner validation unreachable: {}", e.getMessage());
-      throw new PreviewUnavailableException("Template validation is unavailable", e);
-    }
-  }
-
   private static String renderError(HttpStatusCodeException e) {
     try {
       RenderError error = e.getResponseBodyAs(RenderError.class);

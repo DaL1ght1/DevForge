@@ -27,9 +27,10 @@ func main() {
 	}
 
 	gen := generator.NewProjectGenerator(cfg.TemplatesDir)
+	factory := github.NewClientFactory(cfg.GithubAppID, cfg.GithubAppPrivateKey)
 	deps := provKafka.Dependencies{
 		Generator:       gen,
-		Clients:         provKafka.InstallationClients(github.NewClientFactory(cfg.GithubAppID, cfg.GithubAppPrivateKey)),
+		Clients:         provKafka.InstallationClients(factory),
 		TokenClient:     provKafka.UserTokenClients,
 		Pusher:          git.NewPusher(),
 		PerInstallation: cfg.PerInstallation,
@@ -70,12 +71,12 @@ func main() {
 
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.NewHandler(gen, cfg.InternalAPIToken),
+		Handler:           httpapi.NewHandler(gen, cfg.InternalAPIToken, httpapi.WithTemplateFetcher(templateFetcher{factory})),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	go func() {
-		log.Printf("Provisioner listening on :%s (/health, /internal/render)", cfg.Port)
+		log.Printf("Provisioner listening on :%s (/health, /internal/render, /internal/validate, /internal/github/template)", cfg.Port)
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("HTTP server error: %v", err)
 		}
@@ -87,4 +88,19 @@ func main() {
 	<-workerDone
 	worker.Close()
 	log.Println("Provisioner stopped cleanly.")
+}
+
+type templateFetcher struct {
+	factory *github.ClientFactory
+}
+
+func (f templateFetcher) FetchTemplate(ctx context.Context, installationID int64, owner, repo, ref, folder string) ([]byte, string, error) {
+	client, _, err := f.factory.ForInstallation(installationID)
+	if err != nil {
+		return nil, "", err
+	}
+	return client.FetchTemplate(ctx, owner, repo, ref, folder, github.TemplateLimits{
+		MaxFiles: generator.DefaultLimits.MaxFiles,
+		MaxBytes: generator.DefaultLimits.MaxBytes,
+	})
 }

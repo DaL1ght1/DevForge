@@ -7,7 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.example.devforge.TestcontainersConfiguration;
-import com.example.devforge.client.ProvisionerPreviewClient;
+import com.example.devforge.client.ProvisionerTemplateClient;
 import com.example.devforge.client.TemplateValidationReport;
 import com.example.devforge.config.keycloak.KeycloakAdminClient;
 import com.example.devforge.dto.TemplateScope;
@@ -66,7 +66,7 @@ class WorkspaceTemplateIntegrationTest {
       """;
 
   @MockitoBean KeycloakAdminClient keycloakAdminClient;
-  @MockitoBean ProvisionerPreviewClient provisioner;
+  @MockitoBean ProvisionerTemplateClient provisioner;
 
   @Autowired private TemplateImportService imports;
 

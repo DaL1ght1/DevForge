@@ -19,4 +19,7 @@ public record AppTemplateResponse(
     UUID workspaceId,
     TemplateVisibility visibility,
     TemplateSourceType sourceType,
+    String sourceRepo,
+    String sourceRef,
+    String sourcePath,
     Instant createdAt) {}

@@ -70,6 +70,32 @@ export interface TemplateUploadResponse {
   warnings: TemplateIssue[];
 }
 
+export type TemplateImportStatus =
+  "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED";
+
+export interface TemplateImportRequest {
+  repository: string;
+  ref?: string;
+  path?: string;
+}
+
+export interface TemplateImportJobResponse {
+  id: string;
+  repository: string;
+  ref: string | null;
+  path: string | null;
+  status: TemplateImportStatus;
+  commitSha: string | null;
+  templateId: string | null;
+  templateVersionId: string | null;
+  version: string | null;
+  unchanged: boolean;
+  message: string | null;
+  issues: TemplateIssue[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type TemplateVersionStatus = "DRAFT" | "PUBLISHED" | "DEPRECATED";
 
 export type TemplateScope = "ALL" | "WORKSPACE" | "PUBLIC";
@@ -85,6 +111,9 @@ export interface AppTemplateResponse {
   workspaceId?: string | null;
   visibility?: TemplateVisibility;
   sourceType?: TemplateSourceType;
+  sourceRepo?: string | null;
+  sourceRef?: string | null;
+  sourcePath?: string | null;
   framework: TemplateFramework | string;
   buildTool: BuildTool | string;
   createdAt: string;

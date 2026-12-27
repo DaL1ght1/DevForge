@@ -55,8 +55,13 @@ func authorized(r *http.Request, internalToken string) bool {
 	return internalToken != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Internal-Token")), []byte(internalToken)) == 1
 }
 
-func NewHandler(renderer Renderer, internalToken string) http.Handler {
+func NewHandler(renderer Renderer, internalToken string, opts ...Option) http.Handler {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /internal/github/template", githubTemplateHandler(o.fetcher, internalToken))
 	mux.HandleFunc("POST /internal/validate", func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(r, internalToken) {
 			writeJSON(w, http.StatusUnauthorized, errorResponse{"invalid internal token"})

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Globe, Loader2, Lock, Plus } from "lucide-react";
+import { ArrowLeft, GitBranch, Globe, Loader2, Lock, Plus } from "lucide-react";
 import { Page, PageHeader } from "@/components/layout/PageHeader";
 import { ErrorAlert } from "@/components/common/ErrorAlert";
 import { Badge } from "@/components/ui/Badge";
@@ -127,7 +127,30 @@ export default function TemplatePage() {
           )
         }
       />
-      <TemplateTags template={template} className="-mt-4 mb-8" />
+      <TemplateTags
+        template={template}
+        className={template.sourceRepo ? "-mt-4 mb-3" : "-mt-4 mb-8"}
+      />
+      {template.sourceRepo && (
+        <p className="mb-8 flex items-center gap-2 text-sm text-ink-2">
+          <GitBranch className="size-4 text-ink-3" />
+          Imported from
+          <a
+            href={githubUrl(template)}
+            target="_blank"
+            rel="noreferrer"
+            className="font-mono text-[13px] text-cyan hover:underline"
+          >
+            {template.sourceRepo}
+            {template.sourcePath ? `/${template.sourcePath}` : ""}
+          </a>
+          {template.sourceRef && (
+            <span className="font-mono text-[13px] text-ink-3">
+              @{template.sourceRef}
+            </span>
+          )}
+        </p>
+      )}
 
       {!canManage && owner && hasRole(owner, "ADMIN") && (
         <p className="mb-6 rounded-md border-l-4 border-l-cyan bg-cyan-wash px-4 py-3 text-sm text-ink">
@@ -284,6 +307,12 @@ export default function TemplatePage() {
       </div>
     </Page>
   );
+}
+
+function githubUrl(template: AppTemplateResponse): string {
+  const base = `https://github.com/${template.sourceRepo}`;
+  if (!template.sourceRef && !template.sourcePath) return base;
+  return `${base}/tree/${encodeURIComponent(template.sourceRef ?? "HEAD")}/${template.sourcePath ?? ""}`;
 }
 
 function VersionBadge({ version }: { version: TemplateVersionResponse }) {

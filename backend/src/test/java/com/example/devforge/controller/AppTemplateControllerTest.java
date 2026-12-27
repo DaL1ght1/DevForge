@@ -61,6 +61,9 @@ class AppTemplateControllerTest {
             null,
             TemplateVisibility.PUBLIC,
             TemplateSourceType.BUILTIN,
+            null,
+            null,
+            null,
             null);
   }
 

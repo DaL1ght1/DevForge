@@ -1,6 +1,6 @@
 package com.example.devforge.service.implementation;
 
-import com.example.devforge.client.ProvisionerPreviewClient;
+import com.example.devforge.client.ProvisionerTemplateClient;
 import com.example.devforge.client.TemplateValidationReport;
 import com.example.devforge.dto.TemplateData;
 import com.example.devforge.entity.AppTemplate;
@@ -55,7 +55,7 @@ public class TemplateImportServiceImplementation implements TemplateImportServic
   private final TemplateArchiveExtractor extractor;
   private final TemplateManifestParser manifestParser;
   private final TemplatePackager packager;
-  private final ProvisionerPreviewClient provisioner;
+  private final ProvisionerTemplateClient provisioner;
   private final TemplateArtifacts artifacts;
   private final AppTemplateRepository templates;
   private final TemplateVersionRepository versions;
@@ -69,6 +69,12 @@ public class TemplateImportServiceImplementation implements TemplateImportServic
         users
             .findByKeycloakId(keycloakId)
             .orElseThrow(() -> new UserNotFoundException("User not found: " + keycloakId));
+    return importArchive(workspace, user, archive, Source.UPLOAD);
+  }
+
+  @Override
+  public ImportResult importArchive(
+      Workspace workspace, User user, InputStream archive, Source source) {
     Path work = null;
     try {
       work = Files.createTempDirectory("devforge-template-");
@@ -79,12 +85,13 @@ public class TemplateImportServiceImplementation implements TemplateImportServic
             report.errors().size() + " problem(s) found in the template", report.errors());
       }
       ImportResult result =
-          transactions.execute(_ -> store(workspace, user, data, report.warnings()));
+          transactions.execute(_ -> store(workspace, user, data, report.warnings(), source));
       log.info(
-          "Template {} {} uploaded to workspace {} (unchanged: {})",
+          "Template {} {} imported to workspace {} from {} (unchanged: {})",
           data.stableKey(),
           data.version(),
-          workspaceId,
+          workspace.getId(),
+          source.type(),
           result.unchanged());
       return result;
     } catch (IOException e) {
@@ -112,7 +119,8 @@ public class TemplateImportServiceImplementation implements TemplateImportServic
       Workspace workspace,
       User user,
       TemplateData data,
-      List<TemplateValidationReport.Issue> warnings) {
+      List<TemplateValidationReport.Issue> warnings,
+      Source source) {
     Optional<AppTemplate> existing =
         templates.findByWorkspaceIdAndStableKey(workspace.getId(), data.stableKey());
     if (existing.isEmpty()
@@ -135,9 +143,18 @@ public class TemplateImportServiceImplementation implements TemplateImportServic
                         .buildTool(data.buildTool())
                         .workspace(workspace)
                         .visibility(TemplateVisibility.PRIVATE)
-                        .sourceType(TemplateSourceType.UPLOAD)
+                        .sourceType(source.type())
+                        .sourceRepo(source.repository())
+                        .sourceRef(source.ref())
+                        .sourcePath(source.path())
                         .createdBy(user)
                         .build()));
+    if (existing.isPresent() && source.type() == TemplateSourceType.GITHUB) {
+      template.setSourceType(TemplateSourceType.GITHUB);
+      template.setSourceRepo(source.repository());
+      template.setSourceRef(source.ref());
+      template.setSourcePath(source.path());
+    }
     Optional<TemplateVersion> same =
         versions.findByTemplateIdAndContentHash(template.getId(), data.hash());
     if (same.isPresent()) return new ImportResult(same.get(), false, true, warnings);
