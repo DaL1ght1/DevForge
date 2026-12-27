@@ -29,6 +29,7 @@ import com.example.devforge.repository.ProvisioningJobRepository;
 import com.example.devforge.repository.UserRepository;
 import com.example.devforge.service.implementation.AppServiceImplementation;
 import com.example.devforge.service.implementation.ServiceTeardown;
+import com.example.devforge.template.TemplateAccess;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,6 +60,7 @@ class AppServiceRetryTest {
           workspaceService,
           installations,
           mock(ServiceBlueprintResolver.class),
+          mock(TemplateAccess.class),
           mock(ServiceTeardown.class),
           outbox,
           jsonMapper);

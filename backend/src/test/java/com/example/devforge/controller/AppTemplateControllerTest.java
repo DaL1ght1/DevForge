@@ -7,10 +7,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.devforge.dto.AppTemplateResponse;
+import com.example.devforge.dto.TemplateScope;
 import com.example.devforge.entity.AppTemplate;
 import com.example.devforge.entity.BuildTool;
 import com.example.devforge.entity.TemplateFramework;
 import com.example.devforge.entity.TemplateLanguage;
+import com.example.devforge.entity.TemplateSourceType;
+import com.example.devforge.entity.TemplateVisibility;
 import com.example.devforge.mapper.AppTemplateMapper;
 import com.example.devforge.service.AppTemplateService;
 import java.util.List;
@@ -24,6 +27,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -54,16 +58,24 @@ class AppTemplateControllerTest {
             TemplateLanguage.JAVA,
             TemplateFramework.SPRING_BOOT,
             BuildTool.MAVEN,
+            null,
+            TemplateVisibility.PUBLIC,
+            TemplateSourceType.BUILTIN,
             null);
   }
 
   @Test
   void listsTemplatesWithPagination() throws Exception {
-    when(appTemplateService.listTemplates(0, 10)).thenReturn(new PageImpl<>(List.of()));
+    UUID user = UUID.randomUUID();
+    UUID workspace = UUID.randomUUID();
+    Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").subject(user.toString()).build();
+    when(appTemplateService.listTemplates(any(), any(), any(), any()))
+        .thenReturn(new PageImpl<>(List.of()));
 
-    controller.getAllTemplates(0, 10);
+    controller.getAllTemplates(jwt, workspace, TemplateScope.ALL, 0, 500);
 
-    verify(appTemplateService).listTemplates(0, 10);
+    verify(appTemplateService)
+        .listTemplates(user, workspace, TemplateScope.ALL, PageRequest.of(0, 100));
   }
 
   @Test

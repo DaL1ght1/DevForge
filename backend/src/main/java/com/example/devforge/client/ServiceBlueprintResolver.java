@@ -66,7 +66,6 @@ public class ServiceBlueprintResolver {
     return templateVersionRepository
         .findById(id)
         .or(() -> templateVersionRepository.findFirstByTemplateIdAndActiveTrue(id))
-        .or(() -> templateVersionRepository.findFirstByTemplateId(id))
         .orElseThrow(() -> new AppTemplateVersionNotFoundException(id));
   }
 

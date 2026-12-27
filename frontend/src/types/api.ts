@@ -50,9 +50,17 @@ export interface TemplateVersionResponse {
   id: string;
   version: string;
   sourcePath: string;
+  status?: TemplateVersionStatus;
   active: boolean;
+  artifactDigest?: string | null;
   createdAt: string;
 }
+
+export type TemplateVersionStatus = "DRAFT" | "PUBLISHED" | "DEPRECATED";
+
+export type TemplateScope = "ALL" | "WORKSPACE" | "PUBLIC";
+export type TemplateVisibility = "PRIVATE" | "REVIEW" | "PUBLIC";
+export type TemplateSourceType = "BUILTIN" | "UPLOAD" | "GITHUB";
 
 export interface AppTemplateResponse {
   id: string;
@@ -60,6 +68,9 @@ export interface AppTemplateResponse {
   description?: string | null;
   logo?: string | null;
   language: TemplateLanguage | string;
+  workspaceId?: string | null;
+  visibility?: TemplateVisibility;
+  sourceType?: TemplateSourceType;
   framework: TemplateFramework | string;
   buildTool: BuildTool | string;
   createdAt: string;

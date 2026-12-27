@@ -31,6 +31,7 @@ import com.example.devforge.repository.ProvisioningJobRepository;
 import com.example.devforge.repository.UserRepository;
 import com.example.devforge.service.ApplicationService;
 import com.example.devforge.service.WorkspaceService;
+import com.example.devforge.template.TemplateAccess;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -56,6 +57,7 @@ public class ApplicationServiceImplementation implements ApplicationService {
   private final GithubInstallationRepository installations;
   private final WorkspaceService workspaceService;
   private final ApplicationBlueprintResolver blueprints;
+  private final TemplateAccess templateAccess;
   private final ApplicationEventPublisher eventPublisher;
 
   @Override
@@ -73,6 +75,9 @@ public class ApplicationServiceImplementation implements ApplicationService {
             : workspaceService
                 .requireRole(dto.workspaceId(), keycloakId, WorkspaceRole.ADMIN)
                 .getWorkspace();
+    for (ServiceEntry entry : blueprint.services()) {
+      templateAccess.requireUsableIn(entry.blueprint().templateVersion(), workspace);
+    }
     if (applications.existsByWorkspaceIdAndName(workspace.getId(), blueprint.name())) {
       throw new ConflictException(
           "An application named " + blueprint.name() + " already exists in this workspace");

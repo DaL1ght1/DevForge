@@ -7,13 +7,9 @@ import com.example.devforge.repository.AppTemplateRepository;
 import com.example.devforge.repository.TemplateArtifactRepository;
 import com.example.devforge.repository.TemplateVersionRepository;
 import com.example.devforge.service.TemplateSynchronizer;
-import com.example.devforge.template.TemplateArchiver;
-import com.example.devforge.template.TemplateManifest;
-import com.example.devforge.template.TemplateManifestParser;
+import com.example.devforge.template.TemplatePackager;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -34,8 +30,7 @@ public class TemplateSynchronizerImplementation implements TemplateSynchronizer 
   private final AppTemplateRepository templates;
   private final TemplateVersionRepository versions;
   private final TransactionTemplate transactionTemplate;
-  private final TemplateManifestParser manifestParser;
-  private final TemplateArchiver archiver;
+  private final TemplatePackager packager;
   private final TemplateArtifactRepository artifacts;
   private final DataSource dataSource;
 
@@ -95,7 +90,7 @@ public class TemplateSynchronizerImplementation implements TemplateSynchronizer 
         if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) continue;
         scanned.incrementAndGet();
         try {
-          TemplateData data = read(dir, root);
+          TemplateData data = packager.read(dir, root);
           Boolean changed = transactionTemplate.execute(_ -> upsert(data));
           if (Boolean.TRUE.equals(changed)) synced.incrementAndGet();
           else unchanged.incrementAndGet();
@@ -122,7 +117,7 @@ public class TemplateSynchronizerImplementation implements TemplateSynchronizer 
   private Boolean upsert(TemplateData d) {
     AppTemplate app =
         templates
-            .findByStableKey(d.stableKey())
+            .findByStableKeyAndWorkspaceIsNull(d.stableKey())
             .orElseGet(
                 () ->
                     AppTemplate.builder()
@@ -131,6 +126,8 @@ public class TemplateSynchronizerImplementation implements TemplateSynchronizer 
                         .language(d.language())
                         .framework(d.framework())
                         .buildTool(d.buildTool())
+                        .sourceType(TemplateSourceType.BUILTIN)
+                        .visibility(TemplateVisibility.PUBLIC)
                         .build());
     app.setName(d.name());
     app.setDescription(d.description());
@@ -172,6 +169,7 @@ public class TemplateSynchronizerImplementation implements TemplateSynchronizer 
             .manifest(d.manifest())
             .artifactReference(d.relativePath())
             .artifactDigest(d.artifactDigest())
+            .status(TemplateVersionStatus.PUBLISHED)
             .active(true)
             .build();
     versions.saveAndFlush(current);
@@ -199,88 +197,5 @@ public class TemplateSynchronizerImplementation implements TemplateSynchronizer 
             .sizeBytes(d.artifactData().length)
             .data(d.artifactData())
             .build());
-  }
-
-  private TemplateData read(Path dir, Path root) throws IOException {
-    Path realRoot = root.toRealPath();
-    Path realDir = dir.toRealPath();
-    if (!realDir.startsWith(realRoot) || Files.isSymbolicLink(dir))
-      throw new IOException("unsafe template path");
-    Path manifestPath = dir.resolve("template.yaml");
-    if (!Files.isRegularFile(manifestPath, LinkOption.NOFOLLOW_LINKS)
-        || Files.isSymbolicLink(manifestPath)) throw new IOException("missing manifest");
-    String manifestText = Files.readString(manifestPath);
-    TemplateManifest manifest;
-    try {
-      manifest = manifestParser.parse(manifestText);
-    } catch (IllegalArgumentException e) {
-      throw new IOException(e.getMessage(), e);
-    }
-    String stableKey = dir.getFileName().toString();
-    if (manifest.name().length() > 20
-        || stableKey.length() > 100
-        || manifest.version().length() > 30
-        || (manifest.description() != null && manifest.description().length() > 300))
-      throw new IOException("manifest value is too long");
-    if (manifest.schemaVersion() >= 2) validateLayout(realDir, manifest);
-    String hash = hash(realDir, realRoot);
-    TemplateArchiver.Archive archive = archiver.archive(realDir);
-    return TemplateData.builder()
-        .artifactDigest(archive.digest())
-        .artifactData(archive.data())
-        .name(manifest.name())
-        .description(manifest.description())
-        .logo(manifest.logo())
-        .stableKey(stableKey)
-        .version(manifest.version())
-        .language(manifest.language())
-        .framework(manifest.framework())
-        .buildTool(manifest.buildTool())
-        .manifest(manifestText)
-        .hash(hash)
-        .relativePath(root.relativize(dir).toString())
-        .build();
-  }
-
-  private static void validateLayout(Path dir, TemplateManifest manifest) throws IOException {
-    if (!Files.isDirectory(dir.resolve("base"), LinkOption.NOFOLLOW_LINKS))
-      throw new IOException("schemaVersion 2 templates need a base/ directory");
-    Path features = dir.resolve("features");
-    if (!Files.isDirectory(features, LinkOption.NOFOLLOW_LINKS)) return;
-    Set<String> optionIds = new HashSet<>();
-    manifest.features().forEach(g -> g.options().forEach(o -> optionIds.add(o.id())));
-    try (DirectoryStream<Path> overlays = Files.newDirectoryStream(features)) {
-      for (Path overlay : overlays) {
-        String name = overlay.getFileName().toString();
-        if (!Files.isDirectory(overlay, LinkOption.NOFOLLOW_LINKS) || !optionIds.contains(name))
-          throw new IOException("features/" + name + " does not match a feature option");
-      }
-    }
-  }
-
-  private String hash(Path dir, Path root) throws IOException {
-    try {
-      MessageDigest digest = MessageDigest.getInstance("SHA-256");
-      List<Path> files;
-      try (var stream = Files.walk(dir)) {
-        List<Path> all = stream.sorted().toList();
-        if (all.stream().anyMatch(Files::isSymbolicLink))
-          throw new IOException("symlink in template");
-        files = all.stream().filter(Files::isRegularFile).toList();
-      }
-      for (Path file : files) {
-        Path real = file.toRealPath();
-        if (!real.startsWith(root) || !real.startsWith(dir.toRealPath()))
-          throw new IOException("unsafe file");
-        digest.update(
-            root.relativize(file).toString().replace('\\', '/').getBytes(StandardCharsets.UTF_8));
-        digest.update((byte) 0);
-        digest.update(Files.readAllBytes(file));
-      }
-      return HexFormat.of().formatHex(digest.digest());
-    } catch (Exception e) {
-      if (e instanceof IOException io) throw io;
-      throw new IOException(e);
-    }
   }
 }

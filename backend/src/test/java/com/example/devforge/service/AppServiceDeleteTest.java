@@ -26,6 +26,7 @@ import com.example.devforge.repository.UserRepository;
 import com.example.devforge.service.AppServiceService.DeleteOutcome;
 import com.example.devforge.service.implementation.AppServiceImplementation;
 import com.example.devforge.service.implementation.ServiceTeardown;
+import com.example.devforge.template.TemplateAccess;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +50,7 @@ class AppServiceDeleteTest {
           workspaceService,
           mock(GithubInstallationRepository.class),
           mock(ServiceBlueprintResolver.class),
+          mock(TemplateAccess.class),
           teardown,
           mock(OutboxEventRepository.class),
           JsonMapper.builder().build());

@@ -17,6 +17,7 @@ import com.example.devforge.exception.PreviewUnavailableException;
 import com.example.devforge.exception.ResourceNotFoundException;
 import com.example.devforge.preview.ExpiringCache;
 import com.example.devforge.service.ServicePreviewService;
+import com.example.devforge.template.TemplateAccess;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -56,6 +57,7 @@ public class ServicePreviewServiceImplementation implements ServicePreviewServic
   private final ExpiringCache<String, CachedPreview> cache;
   private final Semaphore renderSlots;
   private final EphemeralStore shared;
+  private final TemplateAccess templateAccess;
 
   @Autowired
   public ServicePreviewServiceImplementation(
@@ -64,7 +66,8 @@ public class ServicePreviewServiceImplementation implements ServicePreviewServic
       ProvisionerPreviewClient provisioner,
       JsonMapper jsonMapper,
       PreviewProperties props,
-      EphemeralStore shared) {
+      EphemeralStore shared,
+      TemplateAccess templateAccess) {
     this(
         blueprints,
         applicationBlueprints,
@@ -72,6 +75,7 @@ public class ServicePreviewServiceImplementation implements ServicePreviewServic
         jsonMapper,
         props,
         shared,
+        templateAccess,
         Clock.systemUTC());
   }
 
@@ -82,8 +86,10 @@ public class ServicePreviewServiceImplementation implements ServicePreviewServic
       JsonMapper jsonMapper,
       PreviewProperties props,
       EphemeralStore shared,
+      TemplateAccess templateAccess,
       Clock clock) {
     this.shared = shared;
+    this.templateAccess = templateAccess;
     this.blueprints = blueprints;
     this.applicationBlueprints = applicationBlueprints;
     this.provisioner = provisioner;
@@ -97,6 +103,7 @@ public class ServicePreviewServiceImplementation implements ServicePreviewServic
   @Transactional(readOnly = true)
   public ServicePreviewResponse preview(UUID keycloakId, AppServiceCreationDto dto) {
     Blueprint blueprint = blueprints.resolve(dto);
+    templateAccess.requirePreviewable(blueprint.templateVersion(), keycloakId);
     return cachedPreview(
         keycloakId,
         blueprint.templateVersion().getTemplate().getName(),
@@ -108,6 +115,10 @@ public class ServicePreviewServiceImplementation implements ServicePreviewServic
   @Transactional(readOnly = true)
   public ServicePreviewResponse previewApplication(UUID keycloakId, ApplicationCreationDto dto) {
     ApplicationBlueprint blueprint = applicationBlueprints.resolve(dto);
+    blueprint
+        .services()
+        .forEach(
+            s -> templateAccess.requirePreviewable(s.blueprint().templateVersion(), keycloakId));
     return cachedPreview(
         keycloakId,
         blueprint.name(),

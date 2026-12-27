@@ -55,6 +55,15 @@ public class TemplateVersion {
   @Column(name = "artifact_digest", length = 64)
   private String artifactDigest;
 
+  @Enumerated(EnumType.STRING)
+  @Column(name = "status", nullable = false, length = 12)
+  @Builder.Default
+  private TemplateVersionStatus status = TemplateVersionStatus.PUBLISHED;
+
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "created_by")
+  private User createdBy;
+
   @Column(name = "active", nullable = false)
   @Builder.Default
   private boolean active = true;

@@ -6,6 +6,7 @@ import {
   TemplateFramework,
   TemplateLanguage,
   TemplateOptionsResponse,
+  TemplateScope,
   TemplateSynchronizationResult,
 } from "@/types/api";
 
@@ -20,10 +21,19 @@ export const templatesApi = {
     );
   },
 
-  list(page = 0, size = 50): Promise<Page<AppTemplateResponse>> {
-    return api.get<Page<AppTemplateResponse>>(
-      `/templates?page=${page}&size=${size}`,
-    );
+  list(
+    page = 0,
+    size = 50,
+    workspaceId?: string,
+    scope: TemplateScope = "ALL",
+  ): Promise<Page<AppTemplateResponse>> {
+    const params = new URLSearchParams({
+      page: String(page),
+      size: String(size),
+      scope,
+    });
+    if (workspaceId) params.set("workspaceId", workspaceId);
+    return api.get<Page<AppTemplateResponse>>(`/templates?${params}`);
   },
   getByLanguage(
     language: TemplateLanguage | string,

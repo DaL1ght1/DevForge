@@ -99,7 +99,7 @@ export default function NewServicePage() {
   useEffect(() => {
     let cancelled = false;
     templatesApi
-      .list(0, 100)
+      .list(0, 100, activeWorkspace?.id)
       .then((page) => {
         if (cancelled) return;
         const list = page.content || [];
@@ -124,7 +124,7 @@ export default function NewServicePage() {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey]);
+  }, [reloadKey, activeWorkspace?.id]);
 
   const languages = useMemo(
     () => unique(templates.map((t) => t.language)),

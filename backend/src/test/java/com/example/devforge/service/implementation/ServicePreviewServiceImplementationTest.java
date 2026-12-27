@@ -25,6 +25,7 @@ import com.example.devforge.exception.InvalidTemplateSelectionException;
 import com.example.devforge.exception.PreviewUnavailableException;
 import com.example.devforge.exception.ResourceNotFoundException;
 import com.example.devforge.repository.TemplateVersionRepository;
+import com.example.devforge.template.TemplateAccess;
 import com.example.devforge.template.TemplateManifestCache;
 import com.example.devforge.template.TemplateManifestParser;
 import com.example.devforge.template.TemplateSelectionResolver;
@@ -83,6 +84,7 @@ class ServicePreviewServiceImplementationTest {
         JsonMapper.builder().build(),
         props,
         shared,
+        mock(TemplateAccess.class),
         clock);
   }
 

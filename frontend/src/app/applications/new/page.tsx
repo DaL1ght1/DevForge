@@ -72,7 +72,7 @@ export default function NewApplicationPage() {
   useEffect(() => {
     let active = true;
     templatesApi
-      .list(0, 100)
+      .list(0, 100, activeWorkspace?.id)
       .then((page) => {
         if (active) setTemplates(page.content || []);
       })
@@ -85,7 +85,7 @@ export default function NewApplicationPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [activeWorkspace?.id]);
 
   const errors = useMemo(
     () => applicationErrors(draft, options),

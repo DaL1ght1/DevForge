@@ -31,6 +31,7 @@ import com.example.devforge.repository.ProvisioningJobRepository;
 import com.example.devforge.repository.UserRepository;
 import com.example.devforge.service.AppServiceService;
 import com.example.devforge.service.WorkspaceService;
+import com.example.devforge.template.TemplateAccess;
 import com.example.devforge.template.TemplateSelectionResolver.ResolvedSelection;
 import java.time.Instant;
 import java.util.EnumSet;
@@ -59,6 +60,7 @@ public class AppServiceImplementation implements AppServiceService {
   private final WorkspaceService workspaceService;
   private final GithubInstallationRepository githubInstallationRepository;
   private final ServiceBlueprintResolver blueprints;
+  private final TemplateAccess templateAccess;
   private final ServiceTeardown serviceTeardown;
   private final OutboxEventRepository outboxEvents;
   private final JsonMapper jsonMapper;
@@ -82,6 +84,7 @@ public class AppServiceImplementation implements AppServiceService {
             : workspaceService
                 .requireRole(appServiceDto.workspaceId(), userKeycloakId, WorkspaceRole.ADMIN)
                 .getWorkspace();
+    templateAccess.requireUsableIn(templateVersion, workspace);
     if (appServiceRepository.existsByWorkspaceIdAndName(workspace.getId(), appServiceDto.name())) {
       throw new ConflictException(
           "A service named " + appServiceDto.name() + " already exists in this workspace");

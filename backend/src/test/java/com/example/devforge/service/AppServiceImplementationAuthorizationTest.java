@@ -27,6 +27,7 @@ import com.example.devforge.repository.TemplateVersionRepository;
 import com.example.devforge.repository.UserRepository;
 import com.example.devforge.service.implementation.AppServiceImplementation;
 import com.example.devforge.service.implementation.ServiceTeardown;
+import com.example.devforge.template.TemplateAccess;
 import com.example.devforge.template.TemplateManifestCache;
 import com.example.devforge.template.TemplateManifestParser;
 import com.example.devforge.template.TemplateSelectionResolver;
@@ -68,6 +69,7 @@ class AppServiceImplementationAuthorizationTest {
               new TemplateManifestCache(new TemplateManifestParser()),
               new TemplateSelectionResolver(),
               new TemplateContextResolver()),
+          mock(TemplateAccess.class),
           mock(ServiceTeardown.class),
           mock(OutboxEventRepository.class),
           JsonMapper.builder().build());
