@@ -152,8 +152,13 @@ Ideas are welcome. If you have an enhancement in mind, open an issue or pull req
 
 ## Before submitting a pull request
 
-- Confirm the template has a valid `template.yaml`.
-- Confirm `stableKey` matches the folder name.
+- Run the validator from `backend/provisioner`:
+
+  ```bash
+  go run ./cmd/template-gen -templates-root ../templates -template <folder> -validate -strict
+  ```
+
+  It checks the manifest (required fields, `stableKey` equal to the folder name, name, description and logo rules), the `base/` and `features/` layout, that every `[[ .Vars.X ]]` and `has "id"` refers to something `template.yaml` declares (in every branch, not only the rendered ones), size limits, and that every `ci` profile renders. Warnings flag unused variables and options that change nothing; `-strict` fails on them too. The pre-commit hook and CI run it on every template, and CI also scans `backend/templates/` for secrets with gitleaks (installed locally, the pre-commit hook runs it on staged files).
 - Confirm all referenced enum values exist.
 - Test the generated project and its CI workflow where possible.
 - Run the relevant backend and frontend checks.

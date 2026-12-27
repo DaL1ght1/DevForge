@@ -17,6 +17,13 @@ pre-commit:
       run: npx prettier --write {staged_files}
       stage_fixed: true
 
+    template-validate:
+      root: backend
+      glob: "backend/templates/**/*"
+      run: go -C provisioner run ./cmd/template-gen -templates-root ../templates -validate -strict
+    secrets:
+      run: sh scripts/scan-staged-secrets.sh
+
 pre-push:
   parallel: true
   commands:

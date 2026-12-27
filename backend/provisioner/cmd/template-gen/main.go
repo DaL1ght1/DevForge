@@ -28,7 +28,20 @@ func main() {
 	flag.Var(variables, "var", "template variable as NAME=value (repeatable)")
 	listCI := flag.Bool("list-ci", false, "print the CI build matrix (templates x ci profiles) as JSON and exit")
 	spec := flag.String("spec", "", "JSON file with a full generation request, e.g. a multi-service application")
+	validate := flag.Bool("validate", false, "validate every template (or only -template) and exit non-zero on errors")
+	strict := flag.Bool("strict", false, "with -validate, treat warnings as errors")
 	flag.Parse()
+
+	if *validate {
+		ok, err := validateTemplates(*templatesRoot, *templateName, *strict, os.Stdout)
+		if err != nil {
+			log.Fatalf("validate: %v", err)
+		}
+		if !ok {
+			os.Exit(1)
+		}
+		return
+	}
 
 	if *spec != "" {
 		if *outputDir == "" {

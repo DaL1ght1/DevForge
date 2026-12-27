@@ -5,7 +5,7 @@ name: "Laravel · Composer"
 language: "PHP"
 framework: "LARAVEL"
 buildTool: "COMPOSER"
-version: "2.0.0"
+version: "2.0.1"
 description: "Laravel 12 JSON API served by FrankenPHP, with health checks and optional database and RabbitMQ"
 logo: "laravel"
 

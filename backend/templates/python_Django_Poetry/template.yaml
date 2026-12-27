@@ -5,7 +5,7 @@ name: "Django · Poetry"
 language: "PYTHON"
 framework: "DJANGO"
 buildTool: "POETRY"
-version: "2.0.0"
+version: "2.0.1"
 description: "Django 5 JSON API on Gunicorn with health checks and optional database, messaging and metrics"
 logo: "django"
 

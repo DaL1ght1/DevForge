@@ -25,7 +25,22 @@ permissions:
   contents: read
 
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-go@v5.5.0
+        with:
+          go-version-file: backend/provisioner/go.mod
+          cache-dependency-path: backend/provisioner/go.sum
+      - name: Validate manifests, variables and feature ids
+        working-directory: backend/provisioner
+        run: go run ./cmd/template-gen -templates-root "$GITHUB_WORKSPACE/backend/templates" -validate -strict
+      - name: Scan templates for secrets
+        run: docker run --rm -v "$GITHUB_WORKSPACE/backend/templates:/scan:ro" zricethezav/gitleaks:v8.24.0 dir /scan --redact --no-banner
+
   discover:
+    needs: validate
     runs-on: ubuntu-latest
     outputs:
       templates: ${{ steps.list.outputs.templates }}
