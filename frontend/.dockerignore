@@ -1,0 +1,11 @@
+node_modules
+.next
+out
+coverage
+test
+.env*
+!.env.local.example
+Dockerfile
+.dockerignore
+*.tsbuildinfo
+npm-debug.log*

@@ -93,25 +93,32 @@ openssl rand -base64 32
 
 ### 3. Start everything
 
-From the repository root, with `make` available:
-
-```bash
-make run
-```
-
-Or step by step:
+One command builds and starts the whole stack, frontend included:
 
 ```bash
 cd backend
 docker compose up --build -d
+```
+
+(`make run` from the repository root does the same.) The frontend image is a multi-stage build of the Next.js standalone output, running as a non-root user. The browser calls the API at `http://localhost:8080/api/v1`; if you serve the API somewhere else, set `PUBLIC_API_URL` in `backend/.env` before building, because Next.js bakes it into the browser bundle.
+
+To work on the frontend with hot reload, start everything except its container and run the dev server:
+
+```bash
+make dev
+```
+
+or by hand:
+
+```bash
+cd backend
+docker compose up --build -d --scale frontend=0
 
 cd ../frontend
 cp .env.local.example .env.local
 npm install
 npm run dev
 ```
-
-If you use `make run`, create `frontend/.env.local` first.
 
 ### 4. First-time setup
 

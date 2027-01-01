@@ -1,14 +1,17 @@
-.PHONY: run backend-up backend-down frontend-install frontend-dev check
+.PHONY: run dev down backend-up frontend-install frontend-dev check
 
-run: backend-up frontend-install
-	@echo "Starting frontend..."
+run:
+	cd backend && docker compose up --build -d
+	@echo "DevForge is starting on http://localhost:3000"
+
+dev: backend-up frontend-install
 	cd frontend && npm run dev
 
-backend-up:
-	cd backend && docker compose up --build -d
-
-backend-down:
+down:
 	cd backend && docker compose down
+
+backend-up:
+	cd backend && docker compose up --build -d --scale frontend=0
 
 frontend-install:
 	cd frontend && npm install
