@@ -1,0 +1,28 @@
+name: CLI release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5.5.0
+        with:
+          go-version-file: backend/provisioner/go.mod
+          cache-dependency-path: backend/provisioner/go.sum
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --clean
+          workdir: backend/provisioner
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

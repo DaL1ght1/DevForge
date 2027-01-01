@@ -1,0 +1,39 @@
+version: 2
+
+project_name: devforge
+
+before:
+  hooks:
+    - go mod download
+    - go test ./internal/cli/...
+
+builds:
+  - id: devforge
+    main: ./cmd/devforge
+    binary: devforge
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+
+archives:
+  - name_template: "devforge_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github
+  filters:
+    exclude:
+      - "^docs"
+      - "^test"
+      - "^chore"

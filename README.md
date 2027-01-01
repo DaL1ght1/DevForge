@@ -20,6 +20,7 @@ Pick a stack, choose a database, broker and extras, preview every generated file
 - **Built for concurrency:** partitioned Kafka consumers, per-tenant limits, and in-memory Git with no temporary files.
 - **Multi-tenant and secure:** workspaces with roles, Keycloak with Google and GitHub login, `httpOnly` cookie sessions, and GitHub App integration.
 - **Tested output:** CI builds generated projects and boots a four-service application with Docker Compose.
+- **API tokens and a CLI:** workspace-scoped access tokens with permissions, and a `devforge` command for scripts and CI.
 
 ## Architecture
 
@@ -175,6 +176,25 @@ go run ./cmd/template-gen -templates-root ../templates -template spring_Boot_Mav
 go run ./cmd/template-gen -templates-root ../templates \
   -spec testdata/application.json -output /tmp/app
 ```
+
+## Command-line tool
+
+Create an access token on your profile page (it works in one workspace, with the permissions you pick), then:
+
+```bash
+cd backend/provisioner
+go install ./cmd/devforge
+
+devforge login --url http://localhost:8080/api/v1      # paste the token when asked
+devforge template list
+devforge new orders -t "Spring Boot · Maven" --feature database=postgresql --dry-run
+devforge new orders -t "Spring Boot · Maven" --feature database=postgresql --wait
+devforge list
+devforge validate ../templates/spring_Boot_Maven
+devforge template push ./my-template
+```
+
+In CI, set `DEVFORGE_URL` and `DEVFORGE_TOKEN` instead of running `login`. Tokens are sent as `Authorization: Bearer dfp_…`, so plain `curl` works too. Pushing a `v*` tag builds release binaries for Linux, macOS and Windows with GoReleaser.
 
 ## Project structure
 
