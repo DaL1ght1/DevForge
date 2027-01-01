@@ -22,24 +22,72 @@ Pick a stack, choose a database, broker and extras, preview every generated file
 - **Tested output:** CI builds generated projects and boots a four-service application with Docker Compose.
 - **API tokens and a CLI:** workspace-scoped access tokens with permissions, and a `devforge` command for scripts and CI.
 
+## Why DevForge?
+
+Plenty of tools generate projects. DevForge sits between a project generator and a full developer portal: it takes a template from choice to a pushed, working GitHub repository, and keeps that repository connected to its template afterwards.
+
+| | DevForge | [Backstage](https://backstage.io) | [Spring Initializr](https://start.spring.io) | [Cookiecutter](https://github.com/cookiecutter/cookiecutter) | [Copier](https://github.com/copier-org/copier) |
+|---|---|---|---|---|---|
+| What it is | Self-hosted service with a web UI, API and CLI | Framework for building your own developer portal | Web service and API for Spring Boot projects | Command-line project generator | Command-line project generator |
+| Stacks | Any, from templates (13 built in) | Any, from templates | Spring Boot only | Any | Any |
+| Creates the GitHub repository | Yes, through a GitHub App, in the workspace's org or account | Yes, with scaffolder actions you configure | No, you download a zip | No, it writes a local folder | No, it writes a local folder |
+| Option rules (requires, conflicts) | Declared in the manifest, enforced by UI and API | JSON Schema form per template | Built into the service | Prompts; checks need hook scripts | Questions with `when` conditions and validators |
+| Preview before creating | Every file, rendered by the same code that pushes | Dry run in the template editor, for template authors | Yes, browse the generated project | No | No (a `--pretend` run lists the files) |
+| Several services in one repository | Yes, with a shared `compose.yaml` and per-service CI | If the template is written that way | No | If the template is written that way | If the template is written that way |
+| Updates after creation | Template updates opened as pull requests, with a three-way merge | Not built in | No | No ([cruft](https://github.com/cruft/cruft) adds it) | Yes, `copier update` |
+| Teams and templates per team | Workspaces with roles, private templates, review before sharing | Yes, through plugins and permissions you configure | No | No | No |
+| Effort to run | One `docker compose up` plus a GitHub App | A TypeScript project you build, host and maintain | None (hosted) or one service | None (local tool) | None (local tool) |
+
+**When to choose something else:** if you need a service catalog, documentation hub and plugin ecosystem, Backstage is the better platform, and its scaffolder can do much of what DevForge does. For a single Spring Boot project, Spring Initializr is quicker. For generating a project on your own machine, Cookiecutter or Copier are lighter; Copier's update support is especially good. DevForge is for teams that want golden-path repositories created for them, consistently and safely, without assembling a portal.
+
 ## Architecture
 
 ```mermaid
 flowchart LR
-    U[Browser] --> FE[Next.js]
-    FE -->|REST| BE[Spring Boot API]
-    BE --> PG[(PostgreSQL)]
-    BE --> KC[Keycloak]
-    BE <-->|requests and responses| K[[Kafka]]
-    K <--> GO[Go provisioner]
-    GO -->|artifacts and job claims| BE
-    BE -->|preview| GO
-    GO -->|create repo, push| GH[GitHub]
+    subgraph clients [Clients]
+        U[Browser]
+        CLI[devforge CLI]
+    end
+
+    subgraph platform [DevForge]
+        FE[Next.js frontend]
+        BE[Spring Boot API]
+        OB[(Outbox table)]
+        GO[Go provisioner]
+    end
+
+    subgraph data [State]
+        PG[(PostgreSQL)]
+        RD[(Redis)]
+        K[[Kafka]]
+    end
+
+    subgraph external [External]
+        KC[Keycloak]
+        GH[GitHub]
+    end
+
+    U --> FE
+    FE -->|REST, httpOnly cookies| BE
+    CLI -->|REST, API token| BE
+    BE --> PG
+    BE -->|same transaction| OB
+    OB -->|relay| K
+    BE -->|login state, previews| RD
+    BE -->|JWT validation| KC
+    K -->|provision request| GO
+    GO -->|response, live progress| K
+    K --> BE
+    GO -->|claim job, fetch template| BE
+    BE -->|render preview| GO
+    GO -->|create repo, push| GH
+    GH -->|webhooks| BE
+    BE -.->|server-sent events| FE
 ```
 
-The Spring API owns business rules and data. The Go provisioner does the rendering and all Git work, asynchronously through Kafka.
+The Spring API owns business rules and data. The Go provisioner does the rendering and all Git work, asynchronously through Kafka. A create request ends at the database commit: the outbox relay hands the job to Kafka, the worker claims it, renders it in memory and pushes it, and progress streams back to the browser over server-sent events. Prometheus, Grafana and Tempo (optional, see [Observability](#observability)) follow each request across both programs.
 
-**The [Architecture Guide](docs/ARCHITECTURE.md) covers the full design:** the request lifecycle, failure handling, the template engine, security, the patterns used and their trade-offs, and known limitations.
+**The [Architecture Guide](docs/ARCHITECTURE.md) covers the full design:** the request lifecycle, failure handling, the template engine, security, the patterns used and their trade-offs, and known limitations. The **[decision records](docs/adr/README.md)** explain the main choices and the alternatives that were rejected: [splitting the API and the provisioner](docs/adr/0001-split-api-and-provisioner.md), the [transactional outbox](docs/adr/0002-transactional-outbox.md), the [GitHub App per workspace](docs/adr/0003-github-app-per-installation.md), [composable templates](docs/adr/0004-schema-v2-templates.md) and [workspace-owned templates](docs/adr/0005-workspace-owned-templates.md).
 
 ## Run it locally
 

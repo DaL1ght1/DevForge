@@ -53,7 +53,9 @@ flowchart LR
 | Provisioner | Go, kafka-go, go-git, go-github | Rendering templates and all Git and GitHub work |
 | Database | PostgreSQL 18 | Domain data, template artifacts, outbox |
 | Identity | Keycloak 26 | Login, social login, realm roles |
-| Messaging | Apache Kafka 4 | Asynchronous provisioning requests and responses |
+| Messaging | Apache Kafka 4 | Asynchronous provisioning requests, responses and live progress |
+| Shared state | Redis | Login state and preview renders shared across API instances |
+| Observability | Micrometer, OpenTelemetry, Prometheus, Grafana, Tempo | Metrics and traces across both programs (optional compose profile) |
 
 **Why two backend languages?** The split follows the work. The API is transactional business logic, where Spring's security, data and validation stacks help most. The provisioner is an I/O-heavy worker, so it benefits from a small binary and cheap concurrency. Keeping GitHub credentials in a separate process also limits where they are used. The cost is a contract across two languages, which contract tests on both sides protect.
 
@@ -115,6 +117,13 @@ Packages follow a layered structure: `controller` → `service` interface → `s
 | `client` | The Kafka contract and resolvers that turn a request into a validated blueprint |
 | `outbox` | Transactional outbox writer and relay |
 | `security` | JWT resolution, cookies, CSRF filter, token encryption |
+| `token` | Personal access tokens scoped to a workspace, and the filter that limits what they can call |
+| `live` | Progress events from Kafka fanned out to browsers over server-sent events |
+| `preview`, `ephemeral` | Preview caching, and the in-memory or Redis store shared across instances |
+| `upgrade` | Template updates for existing repositories, opened as pull requests |
+| `notification`, `audit` | In-app notifications, Slack webhooks, and the workspace activity log |
+| `ratelimit` | Per-user limits on login, creation and preview endpoints |
+| `observability` | Custom metrics, operational gauges and trace-context propagation through the outbox |
 | `exception` | Domain exceptions and one global handler that maps them to a consistent error format |
 
 Schema changes are versioned Flyway migrations, and virtual threads are enabled so blocking code stays simple under load.
@@ -128,9 +137,16 @@ Schema changes are versioned Flyway migrations, and virtual threads are enabled 
 | `internal/artifacts` | Digest-verified LRU cache of template archives |
 | `internal/git` | Builds a commit in memory and pushes it |
 | `internal/github` | GitHub App client with rate-limit retries |
-| `internal/httpapi` | `/health` and the authenticated `/internal/render` |
+| `internal/httpapi` | `/health`, and the authenticated render, validate, template-fetch and upgrade endpoints |
 | `internal/backend` | Client for the API's internal endpoints |
-| `cmd/template-gen` | CLI used by CI and template authors |
+| `internal/upgrade` | Three-way merge of a template update into an existing repository |
+| `internal/metrics`, `internal/tracing` | Prometheus metrics, and OpenTelemetry spans continued from Kafka headers |
+| `internal/cli` | The `devforge` command-line tool |
+| `internal/githubmock` | In-memory GitHub (REST and git push) for load tests |
+| `cmd/server` | The worker and internal HTTP API |
+| `cmd/devforge` | CLI entry point, released with GoReleaser |
+| `cmd/template-gen` | Template renderer and validator used by CI and template authors |
+| `cmd/loadtest` | Load test of the worker against Kafka and the GitHub mock |
 
 ### Frontend
 
@@ -138,7 +154,7 @@ The App Router pages live in `src/app`. Logic that needs tests sits in plain Typ
 
 ### Multi-tenancy
 
-Every service belongs to a **workspace**, either personal or organization, with `OWNER`, `ADMIN` and `MEMBER` roles. Each workspace links its own GitHub App installation. The destination of a repository always comes from a verified installation on the server, never from client input.
+Every service belongs to a **workspace**, either personal or organization, with `OWNER`, `ADMIN` and `MEMBER` roles. Each workspace links its own GitHub App installation. The destination of a repository always comes from a verified installation on the server, never from client input. [ADR 0003](adr/0003-github-app-per-installation.md) explains why a GitHub App is used this way.
 
 ## 5. Template engine
 
@@ -178,7 +194,7 @@ Key decisions:
 - **Empty output means no file.** A base file can therefore exist only for some feature combinations.
 - **Validation runs in layers.** The frontend checks rules for instant feedback, the backend is authoritative, and the generator rechecks what it needs in order to render safely.
 
-The older plain-substitution format still works, so templates can be migrated one at a time. Two of the 13 templates, Spring Boot Maven and Gradle, use the feature system today.
+The older plain-substitution format still works, so templates could be migrated one at a time. All 13 built-in templates now use the feature system. The reasoning is in [ADR 0004](adr/0004-schema-v2-templates.md), and workspaces can add their own templates in the same format ([ADR 0005](adr/0005-workspace-owned-templates.md)).
 
 ### Immutable versions
 
@@ -222,6 +238,8 @@ The call stays fast because it returns only the file tree. Contents load when a 
 | CSRF | Cookie-authenticated writes must carry a custom header that cross-site forms cannot set |
 | Authorization | Method security and workspace role checks; other workspaces' data returns 404 |
 | Social login | PKCE redirect with short-lived, one-time tickets |
+| API tokens | Only a SHA-256 hash is stored; each token is limited to one workspace and to the scopes it was given, and is denied by default outside them |
+| Abuse | Per-user rate limits on login, creation, preview and test endpoints |
 | Service-to-service | A shared token, compared in constant time |
 | GitHub access | Short-lived GitHub App installation tokens; no credentials in Kafka messages |
 | Stored GitHub tokens | Encrypted with AES-GCM |
@@ -247,7 +265,7 @@ Rendering takes milliseconds, while GitHub calls take seconds. So the provisioni
 | Postgres advisory lock | Only one template sync runs across instances |
 | Virtual threads | Blocking I/O in the API without a tuned thread pool |
 
-These are design choices, not benchmark results; the system has not been load tested yet.
+The worker has been load tested: 50 jobs against Kafka and an in-memory GitHub mock, at 1 to 4 replicas. The results, and what they show about partitions and consumers, are in the README's [Scaling the worker](../README.md#scaling-the-worker) section. Throughput grows with replicas until there is one consumer per partition, which sets the autoscaling cap. The test also found three bugs, all fixed: a topic check that auto-created topics with one partition, responses sent without acknowledgement, and a one-second batch delay on every response.
 
 ## 10. Design patterns and why they are used
 
@@ -285,10 +303,10 @@ Generated projects are the real product, so CI builds them instead of only testi
 
 Being clear about limits is part of the design:
 
-- **Preview cache is per instance.** Running several API instances needs Redis or sticky sessions.
-- **Status is polled.** Server-sent events would give live progress.
-- **Most templates use the older format.** Only the two Spring templates offer feature selection.
+- **Sent outbox rows are never purged.** The table grows with every job; a scheduled cleanup is needed.
 - **Monorepo CI builds images only.** It does not yet run each service's own tests.
-- **Service management is basic.** A single service cannot yet be removed from an application, and generated repositories cannot yet be upgraded.
+- **A single service cannot yet be removed from an application.**
 - **Template archives lose executable bits.** This must change before a template includes `mvnw` or `gradlew`.
-- **No metrics or load tests yet.** Next on the list are Micrometer timers around render, GitHub and push, plus a load test against a GitHub mock.
+- **The load test covers the worker, not the whole path.** It publishes straight to Kafka, so the API, the outbox and the response listener are not part of the measured numbers.
+- **The Kubernetes manifest and KEDA rule are untested on a cluster.** They follow from the load-test numbers but have only been checked by reading.
+- **Unknown routes return 500.** The global exception handler turns Spring's "no handler found" into a server error instead of a 404.
