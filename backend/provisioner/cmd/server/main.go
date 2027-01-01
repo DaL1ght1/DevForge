@@ -18,6 +18,7 @@ import (
 	"devforge/provisioner/internal/github"
 	"devforge/provisioner/internal/httpapi"
 	provKafka "devforge/provisioner/internal/kafka"
+	"devforge/provisioner/internal/metrics"
 )
 
 func main() {
@@ -53,6 +54,7 @@ func main() {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	metrics.Serve(ctx, cfg.MetricsAddr)
 
 	worker := provKafka.NewProvisionWorker(provKafka.Options{
 		Brokers:       cfg.KafkaBrokers,

@@ -14,6 +14,7 @@ import (
 	"devforge/provisioner/internal/generator"
 	"devforge/provisioner/internal/git"
 	"devforge/provisioner/internal/github"
+	"devforge/provisioner/internal/metrics"
 	"devforge/provisioner/internal/model"
 
 	kafka "github.com/segmentio/kafka-go"
@@ -149,6 +150,15 @@ func NewProvisionWorker(opts Options, deps Dependencies) *ProvisionWorker {
 		Balancer: &kafka.Hash{},
 	}
 	w := newWorker(readers, writer, deps)
+	metrics.SetConsumerLag(func() float64 {
+		var lag int64
+		for _, r := range readers {
+			if l := r.Stats().Lag; l > 0 {
+				lag += l
+			}
+		}
+		return float64(lag)
+	})
 	w.dlq = dlq
 	if opts.ProgressTopic != "" {
 		w.progress = &kafka.Writer{
@@ -265,10 +275,14 @@ func (w *ProvisionWorker) consume(ctx context.Context, id int, reader *kafka.Rea
 
 		log.Printf("[Kafka Worker %d] Processing service [%s] (ID: %s, job: %s) for %s %q (installation %d)",
 			id, req.ServiceName, req.ServiceID, req.JobID, req.OwnerType, req.OwnerLogin, req.InstallationID)
+		metrics.JobsInFlight.Inc()
+		started := time.Now()
 		resp := w.executeProvision(ctx, req)
+		metrics.JobsInFlight.Dec()
 		if ctx.Err() != nil {
 			return
 		}
+		metrics.ObserveJob(resp.Status, time.Since(started))
 		switch resp.Status {
 		case statusSkipped:
 			log.Printf("[Kafka Worker %d] Skipped job %s: already handled", id, req.JobID)
@@ -355,6 +369,7 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 	}
 
 	w.reportProgress(ctx, req, model.StageRendering)
+	renderStarted := time.Now()
 	project, err := w.deps.Generator.Render(ctx, model.GenerationRequest{
 		ServiceName:     req.ServiceName,
 		TemplateName:    req.TemplateName,
@@ -367,6 +382,7 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 		Features:        req.Features,
 		Services:        req.Services,
 	})
+	metrics.RenderDuration.WithLabelValues("provision").Observe(time.Since(renderStarted).Seconds())
 	if err != nil {
 		resp.ErrorMessage = fmt.Sprintf("generator failed: %v", err)
 		return resp

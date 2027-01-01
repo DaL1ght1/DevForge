@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/go-github/v92/github"
 
+	"devforge/provisioner/internal/metrics"
 	"devforge/provisioner/internal/model"
 )
 
@@ -42,7 +43,7 @@ type Repository struct {
 
 func NewClient(transport http.RoundTripper, opts ...github.ClientOptionsFunc) (*Client, error) {
 	opts = append([]github.ClientOptionsFunc{
-		github.WithTransport(transport),
+		github.WithTransport(metrics.GithubTransport(transport)),
 		github.WithTimeout(30 * time.Second),
 	}, opts...)
 	gh, err := github.NewClient(opts...)

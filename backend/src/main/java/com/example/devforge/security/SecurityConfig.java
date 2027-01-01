@@ -43,13 +43,16 @@ public class SecurityConfig {
       JsonMapper jsonMapper,
       org.springframework.security.oauth2.jwt.JwtDecoder jwtDecoder,
       com.example.devforge.token.ApiTokenRepository apiTokens,
-      org.springframework.transaction.support.TransactionTemplate transactions) {
+      org.springframework.transaction.support.TransactionTemplate transactions,
+      com.example.devforge.observability.ManagementPort managementPort) {
     http.csrf(AbstractHttpConfigurer::disable)
         .cors(Customizer.withDefaults())
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
             auth ->
                 auth.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR)
+                    .permitAll()
+                    .requestMatchers(managementPort::matches)
                     .permitAll()
                     .requestMatchers(HttpMethod.OPTIONS, "/**")
                     .permitAll()

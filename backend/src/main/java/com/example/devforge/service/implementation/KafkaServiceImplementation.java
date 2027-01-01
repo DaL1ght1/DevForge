@@ -143,6 +143,8 @@ public class KafkaServiceImplementation implements KafkaService {
     provisioningJobRepository.save(job);
     appServiceRepository.save(service);
     boolean pushed = service.getStatus() == ServiceStatus.PUSHED;
+    com.example.devforge.observability.DevForgeMetrics.provisioningFinishedAfterCommit(
+        "service", pushed, job.getCreatedAt(), job.getCompletedAt());
     notifier.serviceFinished(service, pushed);
     audit.record(
         service.getWorkspace(),
@@ -230,6 +232,8 @@ public class KafkaServiceImplementation implements KafkaService {
     job.setCompletedAt(Instant.now());
     provisioningJobRepository.save(job);
     applicationRepository.save(application);
+    com.example.devforge.observability.DevForgeMetrics.provisioningFinishedAfterCommit(
+        "application", completed, job.getCreatedAt(), job.getCompletedAt());
     appServiceRepository.saveAll(services);
     notifier.applicationFinished(application, completed);
     audit.record(

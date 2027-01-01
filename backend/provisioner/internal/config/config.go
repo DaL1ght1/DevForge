@@ -24,6 +24,7 @@ type Config struct {
 	KafkaGroupID        string
 	BackendInternalURL  string
 	InternalAPIToken    string
+	MetricsAddr         string
 	Concurrency         int
 	PerInstallation     int
 	Partitions          int
@@ -156,6 +157,7 @@ func Load() (*Config, error) {
 		KafkaGroupID:        kafkaGroupID,
 		BackendInternalURL:  getEnvOrDefault("BACKEND_INTERNAL_URL", "http://backend:8080/api/v1"),
 		InternalAPIToken:    os.Getenv("INTERNAL_API_TOKEN"),
+		MetricsAddr:         metricsAddr(),
 		Concurrency:         concurrency,
 		PerInstallation:     perInstallation,
 		Partitions:          partitions,
@@ -181,4 +183,16 @@ func getEnvOrDefault(key, fallback string) string {
 		return val
 	}
 	return fallback
+}
+
+// metricsAddr is where Prometheus metrics are served: METRICS_ADDR, ":9091" by default, "off" to disable.
+func metricsAddr() string {
+	switch v := strings.TrimSpace(os.Getenv("METRICS_ADDR")); v {
+	case "":
+		return ":9091"
+	case "off":
+		return ""
+	default:
+		return v
+	}
 }

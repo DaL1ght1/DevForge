@@ -137,6 +137,22 @@ devforge:
     api-token: ${INTERNAL_API_TOKEN:}
 
 management:
+  server:
+    port: ${MANAGEMENT_PORT:8090}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: devforge-backend
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
   health:
     redis:
       enabled: ${REDIS_HEALTH_ENABLED:false}

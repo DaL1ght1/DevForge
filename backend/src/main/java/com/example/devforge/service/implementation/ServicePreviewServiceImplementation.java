@@ -144,6 +144,7 @@ public class ServicePreviewServiceImplementation implements ServicePreviewServic
       ProvisionerClient.RenderRequest request) {
     String previewId = previewId(keycloakId, request);
     CachedPreview preview = cache.get(previewId).orElse(null);
+    com.example.devforge.observability.DevForgeMetrics.previewCache("preview", preview != null);
     if (preview == null) {
       preview = new CachedPreview(keycloakId, templateName, templateVersion, render(request));
       cache.put(previewId, preview);
@@ -158,6 +159,7 @@ public class ServicePreviewServiceImplementation implements ServicePreviewServic
 
   private Optional<CachedPreview> renderedOnAnyInstance(String previewId) {
     Optional<CachedPreview> local = cache.get(previewId);
+    com.example.devforge.observability.DevForgeMetrics.previewCache("file", local.isPresent());
     if (local.isPresent()) return local;
     return shared
         .get(SHARED_PREFIX + previewId)
@@ -192,6 +194,18 @@ public class ServicePreviewServiceImplementation implements ServicePreviewServic
   }
 
   private ProvisionerClient.RenderResponse render(ProvisionerClient.RenderRequest request) {
+    var sample = com.example.devforge.observability.DevForgeMetrics.startPreviewRender();
+    boolean ok = false;
+    try {
+      ProvisionerClient.RenderResponse response = renderInSlot(request);
+      ok = true;
+      return response;
+    } finally {
+      com.example.devforge.observability.DevForgeMetrics.previewRendered(sample, ok);
+    }
+  }
+
+  private ProvisionerClient.RenderResponse renderInSlot(ProvisionerClient.RenderRequest request) {
     boolean acquired;
     try {
       acquired = renderSlots.tryAcquire(props.queueTimeout().toMillis(), TimeUnit.MILLISECONDS);

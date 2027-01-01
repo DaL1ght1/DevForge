@@ -46,6 +46,8 @@ public class GithubApiClient {
             .baseUrl(props.apiUrl())
             .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
             .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
+            .requestInterceptor(
+                com.example.devforge.observability.DevForgeMetrics.githubInterceptor())
             .build();
     this.web =
         webBuilder

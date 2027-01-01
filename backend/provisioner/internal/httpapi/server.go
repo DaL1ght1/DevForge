@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"devforge/provisioner/internal/generator"
+	"devforge/provisioner/internal/metrics"
 	"devforge/provisioner/internal/model"
 )
 
@@ -112,7 +113,9 @@ func NewHandler(renderer Renderer, internalToken string, opts ...Option) http.Ha
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), renderTimeout)
 		defer cancel()
+		renderStarted := time.Now()
 		project, err := renderer.Render(ctx, req)
+		metrics.RenderDuration.WithLabelValues("preview").Observe(time.Since(renderStarted).Seconds())
 		if err != nil {
 			status := http.StatusUnprocessableEntity
 			if errors.Is(err, context.DeadlineExceeded) {

@@ -163,6 +163,24 @@ cd frontend && npm run lint && npm run typecheck && npm test
 
 GitHub Actions runs checks for the stack that changed, builds generated templates across feature combinations, and boots a sample multi-service application.
 
+## Observability
+
+Start Prometheus and Grafana next to the stack:
+
+```bash
+cd backend
+docker compose --profile observability up -d
+```
+
+Grafana opens on http://localhost:3001 with the **DevForge overview** dashboard (anonymous read access; the admin password is `GRAFANA_ADMIN_PASSWORD`, `admin` by default). Both ports listen on localhost only.
+
+| Source | Endpoint (inside the compose network) | Highlights |
+|---|---|---|
+| Spring backend | `backend:8090/actuator/prometheus` (`MANAGEMENT_PORT`) | `devforge_provisioning_duration_seconds` (queue to push, by outcome), `devforge_outbox_pending` and `devforge_outbox_oldest_age_seconds`, `devforge_preview_render_seconds`, `devforge_preview_cache_total`, GitHub calls and rate-limit headroom, Kafka client lag, HTTP latency |
+| Go provisioner | `provisioner:9091/metrics` (`METRICS_ADDR`, `off` to disable) | `devforge_worker_job_duration_seconds`, `devforge_worker_jobs_in_flight`, `devforge_worker_consumer_lag`, `devforge_render_duration_seconds`, GitHub calls and rate-limit headroom |
+
+The metrics ports are not published to the host, and the backend serves metrics only on its management port, so they never appear on the public API.
+
 ## Try the generator without the app
 
 Generate a project or a whole application locally, with no GitHub or database:
