@@ -142,6 +142,8 @@ Please discuss larger enum or architecture changes before opening a pull request
 
 ## Improving DevForge
 
+Open work is tracked as [GitHub issues](https://github.com/DaL1ght1/DevForge/issues). Issues labelled [`good first issue`](https://github.com/DaL1ght1/DevForge/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are small and self-contained, with the files to touch named in the description. Comment on one before you start so two people do not take the same one.
+
 Ideas are welcome. If you have an enhancement in mind, open an issue or pull request with:
 
 - The problem or user experience it improves.

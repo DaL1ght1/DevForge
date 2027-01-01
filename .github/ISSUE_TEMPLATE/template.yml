@@ -1,0 +1,22 @@
+name: New template
+description: Propose a stack DevForge should generate
+labels: ["templates"]
+body:
+  - type: input
+    id: stack
+    attributes:
+      label: Stack
+      placeholder: Quarkus, Maven, Java 21
+    validations:
+      required: true
+  - type: textarea
+    id: features
+    attributes:
+      label: Options it should offer
+      description: Databases, brokers or extras users could pick, if any.
+  - type: checkboxes
+    id: build
+    attributes:
+      label: Building it yourself?
+      options:
+        - label: I would like to open the pull request, following CONTRIBUTING.md

@@ -1,0 +1,40 @@
+name: Bug report
+description: Something DevForge does wrong
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Create a service from the Spring Boot template with PostgreSQL
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options:
+        - Web app
+        - API
+        - Provisioner (rendering, GitHub, Kafka)
+        - A template
+        - CLI
+        - Docker Compose or deployment
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error messages
+      description: Remove tokens, passwords and private repository names first.
+      render: text
