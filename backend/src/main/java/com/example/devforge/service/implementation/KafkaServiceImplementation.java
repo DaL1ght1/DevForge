@@ -162,7 +162,7 @@ public class KafkaServiceImplementation implements KafkaService {
   private void completeTeardown(
       AppService service, ProvisioningJob job, ProvisionerClient.ProvisionResponse response) {
     if ("COMPLETED".equalsIgnoreCase(response.status())) {
-      appServiceRepository.delete(service);
+      removeService(service, job);
       log.info(
           "Service [{}] removed after {} of its repository", service.getName(), job.getAction());
       return;
@@ -178,11 +178,20 @@ public class KafkaServiceImplementation implements KafkaService {
     log.warn("Teardown of service [{}] failed: {}", service.getName(), response.errorMessage());
   }
 
+  /**
+   * The database removes a service's jobs with it, but the job loaded for this response is still
+   * managed and would point at a deleted row, so Hibernate refuses to commit. Remove it first.
+   */
+  private void removeService(AppService service, ProvisioningJob job) {
+    if (job.getId() != null) provisioningJobRepository.delete(job);
+    appServiceRepository.delete(service);
+  }
+
   private void completeProvisioningOfDeletedService(
       AppService service, ProvisioningJob job, ProvisionerClient.ProvisionResponse response) {
     job.setCompletedAt(Instant.now());
     if (!"COMPLETED".equalsIgnoreCase(response.status())) {
-      appServiceRepository.delete(service);
+      removeService(service, job);
       log.info("Service [{}] deleted during provisioning, which then failed", service.getName());
       return;
     }

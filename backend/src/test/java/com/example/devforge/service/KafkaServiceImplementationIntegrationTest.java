@@ -19,6 +19,7 @@ import com.example.devforge.entity.AppTemplate;
 import com.example.devforge.entity.BuildTool;
 import com.example.devforge.entity.GithubAccountType;
 import com.example.devforge.entity.GithubInstallation;
+import com.example.devforge.entity.ProvisioningAction;
 import com.example.devforge.entity.ProvisioningJob;
 import com.example.devforge.entity.ProvisioningStatus;
 import com.example.devforge.entity.ServiceStatus;
@@ -164,6 +165,56 @@ class KafkaServiceImplementationIntegrationTest {
               assertThat(persisted.getStatus()).isEqualTo(ServiceStatus.PUSHED);
               assertThat(persisted.getRepositoryUrl()).isEqualTo("https://github.com/example/demo");
             });
+  }
+
+  @Test
+  void completedTeardownRemovesTheService() {
+    AppService service = saveService();
+    service.setStatus(ServiceStatus.DELETING);
+    service.setDeleteMode(ProvisioningAction.DELETE);
+    appServiceRepository.save(service);
+    ProvisioningJob teardown =
+        provisioningJobRepository.save(
+            ProvisioningJob.builder()
+                .service(service)
+                .action(ProvisioningAction.DELETE)
+                .status(ProvisioningStatus.GENERATING)
+                .installationId(1L)
+                .build());
+
+    send(completed(service, teardown, null));
+
+    await()
+        .atMost(Duration.ofSeconds(15))
+        .untilAsserted(
+            () -> {
+              assertThat(appServiceRepository.findById(service.getId())).isEmpty();
+              assertThat(provisioningJobRepository.findById(teardown.getId())).isEmpty();
+            });
+  }
+
+  @Test
+  void serviceDeletedDuringAFailedProvisioningIsRemoved() {
+    AppService service = saveService();
+    service.setStatus(ServiceStatus.DELETING);
+    appServiceRepository.save(service);
+    ProvisioningJob job = saveJob(service);
+
+    send(
+        new ProvisionerClient.ProvisionResponse(
+            job.getId(),
+            service.getId(),
+            null,
+            service.getName(),
+            null,
+            null,
+            null,
+            "FAILED",
+            "GitHub unavailable"));
+
+    await()
+        .atMost(Duration.ofSeconds(15))
+        .untilAsserted(() -> assertThat(appServiceRepository.findById(service.getId())).isEmpty());
   }
 
   @Test

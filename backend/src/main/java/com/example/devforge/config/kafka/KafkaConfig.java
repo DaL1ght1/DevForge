@@ -3,6 +3,7 @@ package com.example.devforge.config.kafka;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
@@ -19,6 +20,7 @@ import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.util.backoff.ExponentialBackOff;
 
+@Slf4j
 @Configuration
 @EnableConfigurationProperties(KafkaProperties.class)
 @RequiredArgsConstructor
@@ -88,6 +90,18 @@ public class KafkaConfig {
 
     ExponentialBackOff backOff = new ExponentialBackOff(500, 2.0);
     backOff.setMaxAttempts(LISTENER_RETRIES);
-    return new DefaultErrorHandler(recoverer, backOff);
+    return new DefaultErrorHandler(
+        (record, ex) -> {
+          log.error(
+              "Sending record from {}-{}@{} (key {}) to the dead-letter topic after {} attempts",
+              record.topic(),
+              record.partition(),
+              record.offset(),
+              record.key(),
+              LISTENER_RETRIES,
+              ex);
+          recoverer.accept(record, ex);
+        },
+        backOff);
   }
 }
