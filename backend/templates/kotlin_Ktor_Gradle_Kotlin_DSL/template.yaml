@@ -5,9 +5,15 @@ name: "Ktor · Gradle KTS"
 language: "KOTLIN"
 framework: "KTOR"
 buildTool: "GRADLE_KOTLIN_DSL"
-version: "2.0.0"
+version: "2.1.0"
 description: "Ktor 3 service on Netty with kotlinx.serialization, health checks and optional database, messaging and metrics"
 logo: "ktor"
+
+variables:
+  - name: BASE_PACKAGE
+    label: Base package
+    default: "com.devforge"
+    pattern: "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
 
 features:
   - id: database

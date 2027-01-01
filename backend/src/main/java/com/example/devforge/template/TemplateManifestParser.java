@@ -1,5 +1,6 @@
 package com.example.devforge.template;
 
+import com.example.devforge.client.TemplateContextResolver;
 import com.example.devforge.entity.BuildTool;
 import com.example.devforge.entity.TemplateFramework;
 import com.example.devforge.entity.TemplateLanguage;
@@ -127,6 +128,15 @@ public class TemplateManifestParser {
           Pattern.compile(pattern);
         } catch (PatternSyntaxException e) {
           throw new InvalidTemplateManifestException("invalid pattern for " + name);
+        }
+      }
+      if (TemplateContextResolver.BASE_PACKAGE_VARIABLE.equals(name)) {
+        if (type != VariableType.STRING || !options.isEmpty()) {
+          throw new InvalidTemplateManifestException("BASE_PACKAGE must be a free text variable");
+        }
+        String problem = TemplateContextResolver.basePackageProblem(defaultValue);
+        if (problem != null) {
+          throw new InvalidTemplateManifestException("default of BASE_PACKAGE " + problem);
         }
       }
       variables.add(

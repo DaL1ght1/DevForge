@@ -100,7 +100,11 @@ export function selectionErrors(
     if (v.options.length > 0 && !v.options.includes(value)) {
       errors.push(`${v.label} must be one of ${v.options.join(", ")}`);
     } else if (v.pattern && !new RegExp(`^(?:${v.pattern})$`).test(value)) {
-      errors.push(`${v.label} has an invalid format`);
+      errors.push(
+        v.name === "BASE_PACKAGE"
+          ? `${v.label} must be lowercase words separated by dots, like com.acme`
+          : `${v.label} has an invalid format`,
+      );
     }
   }
   const ids = selectedIds(features);

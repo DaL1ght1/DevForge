@@ -5,11 +5,15 @@ stableKey: "spring_Boot_Maven"
 language: "JAVA"
 framework: "SPRING_BOOT"
 buildTool: "MAVEN"
-version: "2.1.0"
+version: "2.2.0"
 description: "Spring Boot service on Maven with Actuator, Prometheus and optional database, messaging and migrations"
 logo: "spring"
 
 variables:
+  - name: BASE_PACKAGE
+    label: Base package
+    default: "com.devforge"
+    pattern: "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
   - name: JAVA_VERSION
     label: Java version
     options: ["17", "21"]

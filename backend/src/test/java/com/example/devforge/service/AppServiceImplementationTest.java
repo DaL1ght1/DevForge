@@ -2,6 +2,8 @@ package com.example.devforge.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import com.example.devforge.audit.AuditLog;
@@ -157,7 +159,7 @@ class AppServiceImplementationTest {
     when(workspaceService.getOrCreatePersonal(user)).thenReturn(personal);
     when(appServiceMapper.toEntity(dto)).thenReturn(mappedService);
     when(appServiceRepository.save(mappedService)).thenReturn(mappedService);
-    when(contextResolver.resolve(dto)).thenReturn(context);
+    when(contextResolver.resolve(eq(dto), any())).thenReturn(context);
     when(githubInstallationRepository.findFirstByWorkspaceIdAndStatusOrderByCreatedAtAsc(
             personal.getId(), GithubInstallationStatus.ACTIVE))
         .thenReturn(

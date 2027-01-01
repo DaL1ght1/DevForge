@@ -107,6 +107,10 @@ class TemplateManifestParserTest {
         "schemaVersion: 3\n",
         "logo: Spring Boot\n",
         "logo: -spring\n",
+        "variables:\n  - name: BASE_PACKAGE\n    default: Com.Acme\n",
+        "variables:\n  - name: BASE_PACKAGE\n    default: com.class\n",
+        "variables:\n  - name: BASE_PACKAGE\n",
+        "variables:\n  - name: BASE_PACKAGE\n    options: [com.a, com.b]\n    default: com.a\n",
       })
   void rejectsInvalidManifests(String body) {
     assertThatThrownBy(() -> parser.parse(HEADER + body))

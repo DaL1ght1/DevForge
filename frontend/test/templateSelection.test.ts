@@ -81,6 +81,31 @@ describe("toggleFeature", () => {
 });
 
 describe("selection rules", () => {
+  it("explains what a base package must look like", () => {
+    const withPackage: TemplateOptionsResponse = {
+      ...options,
+      variables: [
+        {
+          name: "BASE_PACKAGE",
+          label: "Base package",
+          type: "STRING",
+          required: false,
+          defaultValue: "com.devforge",
+          options: [],
+          pattern: "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
+        },
+      ],
+    };
+    expect(
+      selectionErrors(withPackage, { BASE_PACKAGE: "io.acme" }, {}),
+    ).toEqual([]);
+    expect(
+      selectionErrors(withPackage, { BASE_PACKAGE: "Io.Acme" }, {}),
+    ).toEqual([
+      "Base package must be lowercase words separated by dots, like com.acme",
+    ]);
+  });
+
   it("starts from variable defaults", () => {
     expect(initialVariables(options)).toEqual({ JAVA_VERSION: "21" });
   });

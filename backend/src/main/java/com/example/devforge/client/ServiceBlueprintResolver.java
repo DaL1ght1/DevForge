@@ -59,7 +59,8 @@ public class ServiceBlueprintResolver {
     TemplateVersion templateVersion = findVersion(dto.templateVersionId());
     ResolvedSelection selection =
         selectionResolver.resolve(manifests.get(templateVersion), dto.variables(), dto.features());
-    return new Blueprint(templateVersion, selection, contextResolver.resolve(dto));
+    return new Blueprint(
+        templateVersion, selection, contextResolver.resolve(dto, selection.variables()));
   }
 
   private TemplateVersion findVersion(UUID id) {
