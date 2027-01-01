@@ -66,4 +66,12 @@ public interface AppServiceRepository extends JpaRepository<AppService, UUID> {
   List<AppService> findOutdated(
       @org.springframework.data.repository.query.Param("templateId") UUID templateId,
       @org.springframework.data.repository.query.Param("versionId") UUID versionId);
+
+  @Query(
+      "select s from AppService s where s.application is null and s.status in :statuses"
+          + " and s.createdAt < :before order by s.createdAt")
+  List<AppService> findStandaloneCreatedBefore(
+      @Param("before") java.time.Instant before,
+      @Param("statuses") java.util.Collection<com.example.devforge.entity.ServiceStatus> statuses,
+      org.springframework.data.domain.Pageable page);
 }

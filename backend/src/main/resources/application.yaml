@@ -70,6 +70,12 @@ springdoc:
 
 
 devforge:
+  demo:
+    enabled: ${DEMO_MODE:false}
+    installation-id: ${DEMO_GITHUB_INSTALLATION_ID:0}
+    github-org: ${DEMO_GITHUB_ORG:}
+    daily-limit: ${DEMO_DAILY_LIMIT:3}
+    retention: ${DEMO_RETENTION:24h}
   preview:
     provisioner-url: ${PROVISIONER_URL:http://localhost:8081}
     timeout: ${PREVIEW_TIMEOUT:15s}

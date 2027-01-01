@@ -50,7 +50,10 @@ class AppServiceDeleteTest {
           mock(ApplicationEventPublisher.class),
           jobs,
           workspaceService,
-          mock(GithubInstallationRepository.class),
+          new com.example.devforge.demo.GithubDestinations(
+              new com.example.devforge.demo.DemoProperties(false, 0, null, 0, null, 0),
+              mock(GithubInstallationRepository.class)),
+          mock(com.example.devforge.demo.DemoQuota.class),
           mock(ServiceBlueprintResolver.class),
           mock(TemplateAccess.class),
           teardown,

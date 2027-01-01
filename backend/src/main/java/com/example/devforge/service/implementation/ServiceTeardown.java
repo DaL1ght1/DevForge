@@ -3,15 +3,11 @@ package com.example.devforge.service.implementation;
 import com.example.devforge.client.ProvisionerClient;
 import com.example.devforge.dto.ProvisionRequestedEvent;
 import com.example.devforge.entity.AppService;
-import com.example.devforge.entity.GithubAccountType;
-import com.example.devforge.entity.GithubInstallation;
-import com.example.devforge.entity.GithubInstallationStatus;
 import com.example.devforge.entity.ProvisioningAction;
 import com.example.devforge.entity.ProvisioningJob;
 import com.example.devforge.entity.ProvisioningStatus;
 import com.example.devforge.entity.ServiceStatus;
 import com.example.devforge.exception.ConflictException;
-import com.example.devforge.repository.GithubInstallationRepository;
 import com.example.devforge.repository.ProvisioningJobRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +20,7 @@ import org.springframework.stereotype.Component;
 public class ServiceTeardown {
 
   private final ProvisioningJobRepository jobs;
-  private final GithubInstallationRepository installations;
+  private final com.example.devforge.demo.GithubDestinations destinations;
   private final ApplicationEventPublisher eventPublisher;
 
   public void enqueue(AppService service, ProvisioningAction mode) {
@@ -34,7 +30,8 @@ public class ServiceTeardown {
     if (service.getRepositoryId() == null) {
       throw new IllegalStateException("Service " + service.getId() + " has no repository");
     }
-    GithubInstallation installation = installationFor(service);
+    com.example.devforge.demo.GithubDestinations.Destination installation =
+        installationFor(service);
 
     ProvisioningJob job =
         jobs.save(
@@ -42,7 +39,7 @@ public class ServiceTeardown {
                 .service(service)
                 .action(mode)
                 .status(ProvisioningStatus.PENDING)
-                .installationId(installation.getInstallationId())
+                .installationId(installation.installationId())
                 .repositoryId(service.getRepositoryId())
                 .build());
     service.setStatus(ServiceStatus.DELETING);
@@ -65,18 +62,17 @@ public class ServiceTeardown {
                 null,
                 null,
                 null,
-                installation.getInstallationId(),
-                installation.getAccountLogin(),
-                installation.getAccountType() == GithubAccountType.ORGANIZATION
-                    ? "Organization"
-                    : "User",
+                installation.installationId(),
+                installation.accountLogin(),
+                installation.ownerType(),
                 null,
                 mode.name(),
                 service.getRepositoryId())));
     log.info("Queued {} of repository for service {} (job {})", mode, service.getId(), job.getId());
   }
 
-  private GithubInstallation installationFor(AppService service) {
+  private com.example.devforge.demo.GithubDestinations.Destination installationFor(
+      AppService service) {
     Long installationId =
         jobs.findTopByServiceIdAndActionOrderByCreatedAtDesc(
                 service.getId(), ProvisioningAction.PROVISION)
@@ -85,10 +81,8 @@ public class ServiceTeardown {
     if (installationId == null) {
       throw new ConflictException("No GitHub installation is recorded for this service");
     }
-    return installations
-        .findByInstallationId(installationId)
-        .filter(i -> i.getStatus() == GithubInstallationStatus.ACTIVE)
-        .filter(i -> i.getWorkspace().getId().equals(service.getWorkspace().getId()))
+    return destinations
+        .forInstallation(installationId, service.getWorkspace().getId())
         .orElseThrow(
             () ->
                 new ConflictException(

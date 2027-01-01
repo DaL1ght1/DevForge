@@ -30,6 +30,7 @@ import { useWorkspace } from "@/context/WorkspaceContext";
 import { ApiClientError } from "@/lib/api/client";
 import { GITHUB_NOT_CONNECTED } from "@/lib/api/github";
 import { applicationsApi } from "@/lib/api/applications";
+import { useDemo } from "@/lib/useDemo";
 import { templatesApi } from "@/lib/api/templates";
 import {
   ApplicationDraft,
@@ -60,6 +61,7 @@ function templateLabel(t: AppTemplateResponse): string {
 
 export default function NewApplicationPage() {
   const router = useRouter();
+  const demo = useDemo();
   const { activeWorkspace } = useWorkspace();
   const [templates, setTemplates] = useState<AppTemplateResponse[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -201,6 +203,23 @@ export default function NewApplicationPage() {
         />
 
         <ErrorAlert error={loadError} />
+
+        {demo?.enabled && (
+          <p
+            role="status"
+            className="rounded-md border-l-4 border-l-warn bg-warn-wash px-4 py-3 text-sm leading-relaxed text-ink"
+          >
+            The demo creates single services only. You can still design an
+            application and preview every file here; creating it needs a
+            DevForge installation of your own.{" "}
+            <Link
+              href="/services/new"
+              className="font-semibold underline underline-offset-2"
+            >
+              Create a service instead
+            </Link>
+          </p>
+        )}
 
         {step === 1 ? (
           <>
@@ -401,6 +420,7 @@ export default function NewApplicationPage() {
               variant="primary"
               size="md"
               isLoading={submitting}
+              disabled={!!demo?.enabled}
               onClick={create}
             >
               Create application

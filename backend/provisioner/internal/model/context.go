@@ -38,6 +38,16 @@ type ProvisionRequest struct {
 	Action          string               `json:"action,omitempty"`
 	RepositoryID    int64                `json:"repositoryId,omitempty"`
 	Extras          *RepositoryExtras    `json:"extras,omitempty"`
+	RepositoryName  string               `json:"repositoryName,omitempty"`
+}
+
+// Repository is the name of the GitHub repository to create. It differs from the service name
+// only in the hosted demo, where every visitor shares one organization.
+func (r ProvisionRequest) Repository() string {
+	if r.RepositoryName != "" {
+		return r.RepositoryName
+	}
+	return r.ServiceName
 }
 
 // RepositoryExtras are repository settings chosen at creation that do not depend on the template.

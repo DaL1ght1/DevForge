@@ -20,6 +20,7 @@ import { CommandPalette } from "@/components/layout/CommandPalette";
 import { LogoMark, Wordmark } from "@/components/layout/Logo";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { NotificationBell } from "@/components/layout/NotificationBell";
+import { DemoBanner } from "@/components/layout/DemoBanner";
 import { WorkspaceSwitcher } from "@/components/layout/WorkspaceSwitcher";
 import { buttonClasses } from "@/components/ui/Button";
 import { templatesApi } from "@/lib/api/templates";
@@ -56,7 +57,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
-  if (isPublic) return <>{children}</>;
+  if (isPublic)
+    return (
+      <>
+        <DemoBanner signedIn={false} />
+        {children}
+      </>
+    );
 
   if (isLoading || !user) {
     return (
@@ -70,6 +77,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen lg:pl-64">
       <Sidebar onSearch={() => setPaletteOpen(true)} />
       <MobileBar onSearch={() => setPaletteOpen(true)} />
+      <DemoBanner signedIn />
       {children}
       <CommandPalette
         open={paletteOpen}

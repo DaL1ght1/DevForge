@@ -98,6 +98,22 @@ public class GlobalExceptionHandler {
     return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
   }
 
+  @ExceptionHandler(com.example.devforge.demo.DemoLimitReachedException.class)
+  public ResponseEntity<ApiErrorResponse> handleDemoLimit(
+      com.example.devforge.demo.DemoLimitReachedException ex, HttpServletRequest request) {
+    long retryAfter =
+        Math.max(
+            1, java.time.Duration.between(java.time.Instant.now(), ex.getResetsAt()).toSeconds());
+    return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+        .header(org.springframework.http.HttpHeaders.RETRY_AFTER, String.valueOf(retryAfter))
+        .body(
+            new ApiErrorResponse(
+                HttpStatus.TOO_MANY_REQUESTS.value(),
+                "Demo Limit Reached",
+                ex.getMessage(),
+                request.getRequestURI()));
+  }
+
   @ExceptionHandler(GithubNotConnectedException.class)
   public ResponseEntity<ApiErrorResponse> handleGithubNotConnected(
       GithubNotConnectedException ex, HttpServletRequest request) {

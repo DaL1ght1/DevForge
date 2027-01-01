@@ -126,3 +126,22 @@ func TestResponseCarriesTheJobTrace(t *testing.T) {
 		t.Fatalf("response traceparent %q is not in the job's trace", got)
 	}
 }
+
+func TestDemoRequestCreatesTheDistinctRepositoryName(t *testing.T) {
+	client := &fakeClient{repoID: 5}
+	w := newTestWorker(t, Dependencies{
+		Clients: &fakeFactory{clients: map[int64]*fakeClient{100: client}},
+		Pusher:  &fakePusher{},
+	})
+	req := request("d1", 100, "devforge-demo", model.OwnerTypeOrganization)
+	req.RepositoryName = req.ServiceName + "-1a2b3c"
+
+	resp := w.executeProvision(context.Background(), req)
+
+	if resp.Status != statusCompleted {
+		t.Fatalf("expected success, got %+v", resp)
+	}
+	if len(client.creates) != 1 || client.creates[0].name != req.RepositoryName || client.creates[0].owner != "devforge-demo" {
+		t.Fatalf("creates = %+v, want one %s in devforge-demo", client.creates, req.RepositoryName)
+	}
+}

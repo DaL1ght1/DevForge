@@ -77,7 +77,8 @@ public class SecurityConfig {
                         HttpMethod.GET,
                         "/auth/oauth2/authorize/*",
                         "/auth/oauth2/callback",
-                        "/github/callback")
+                        "/github/callback",
+                        "/demo")
                     .permitAll()
                     .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
                     .permitAll()

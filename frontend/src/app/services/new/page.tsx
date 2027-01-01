@@ -21,6 +21,9 @@ import { Button, buttonClasses } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { DestinationNotice } from "@/components/workspace/DestinationNotice";
+import { DEMO_QUOTA_CHANGED } from "@/lib/api/demo";
+import { demoRepositoryName } from "@/lib/demo";
+import { useDemo } from "@/lib/useDemo";
 import { useWorkspace } from "@/context/WorkspaceContext";
 import { ApiClientError } from "@/lib/api/client";
 import { GITHUB_NOT_CONNECTED, githubApi } from "@/lib/api/github";
@@ -98,11 +101,21 @@ export default function NewServicePage() {
     };
   }, [activeWorkspace]);
 
+  const demo = useDemo();
+  const demoDestination =
+    demo?.enabled && demo.githubOrg
+      ? { githubOrg: demo.githubOrg, retentionHours: demo.retentionHours ?? 24 }
+      : null;
   const destinationLoading =
-    !!activeWorkspace && destination?.workspaceId !== activeWorkspace.id;
-  const destinationLogin = destinationLoading
-    ? null
-    : (destination?.login ?? null);
+    demo === null ||
+    (!demoDestination &&
+      !!activeWorkspace &&
+      destination?.workspaceId !== activeWorkspace.id);
+  const destinationLogin = demoDestination
+    ? demoDestination.githubOrg
+    : destinationLoading
+      ? null
+      : (destination?.login ?? null);
 
   useEffect(() => {
     let cancelled = false;
@@ -263,6 +276,7 @@ export default function NewServicePage() {
         workspaceId: activeWorkspace?.id,
         repository: hasChoices(repository) ? toRequest(repository) : undefined,
       });
+      if (demoDestination) window.dispatchEvent(new Event(DEMO_QUOTA_CHANGED));
       router.push(created?.id ? `/services/${created.id}` : "/services");
     } catch (err) {
       setCreateError(
@@ -445,6 +459,7 @@ export default function NewServicePage() {
               githubLogin={destinationLogin}
               loading={destinationLoading}
               serviceName={name}
+              demo={demoDestination}
             />
             <ErrorAlert error={createError} />
             {githubMissing && activeWorkspace && (
@@ -479,7 +494,9 @@ export default function NewServicePage() {
                 <p className="break-all font-mono text-lg font-medium text-ink">
                   {destinationLogin ? `github.com/${destinationLogin}/` : ""}
                   <span className={cn(nameValid ? "text-cyan" : "text-ink-3")}>
-                    {name || "service-name"}
+                    {demoDestination
+                      ? demoRepositoryName(name)
+                      : name || "service-name"}
                   </span>
                 </p>
               </div>

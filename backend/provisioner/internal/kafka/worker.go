@@ -453,7 +453,7 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 	tracing.End(repoSpan, err)
 	if err != nil {
 		if errors.Is(err, github.ErrRepositoryExists) {
-			resp.ErrorMessage = fmt.Sprintf("a repository named %q already exists in %s", req.ServiceName, req.OwnerLogin)
+			resp.ErrorMessage = fmt.Sprintf("a repository named %q already exists in %s", req.Repository(), req.OwnerLogin)
 			return resp
 		}
 		resp.ErrorMessage = fmt.Sprintf("github repo creation failed: %v", err)
@@ -473,8 +473,8 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 	if pushErr != nil {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
-		if deleteErr := client.DeleteRepository(cleanupCtx, req.OwnerLogin, req.ServiceName, repo.ID); deleteErr != nil {
-			log.Printf("[Kafka Worker] Failed to clean up repository [%s]: %v", req.ServiceName, deleteErr)
+		if deleteErr := client.DeleteRepository(cleanupCtx, req.OwnerLogin, req.Repository(), repo.ID); deleteErr != nil {
+			log.Printf("[Kafka Worker] Failed to clean up repository [%s]: %v", req.Repository(), deleteErr)
 		}
 		resp.ErrorMessage = fmt.Sprintf("git push failed: %v", pushErr)
 		return resp
@@ -587,14 +587,14 @@ func (w *ProvisionWorker) claim(ctx context.Context, jobID string) (backend.JobC
 
 func ensureRepository(ctx context.Context, client RepoClient, req model.ProvisionRequest, claimedID int64) (*github.Repository, bool, error) {
 	if claimedID != 0 {
-		if existing, err := client.GetRepository(ctx, req.OwnerLogin, req.ServiceName); err == nil && existing.ID == claimedID {
+		if existing, err := client.GetRepository(ctx, req.OwnerLogin, req.Repository()); err == nil && existing.ID == claimedID {
 			return existing, true, nil
 		}
 	}
 	private := req.Visibility != "public"
-	repo, err := client.CreateRepository(ctx, req.OwnerLogin, req.OwnerType, req.ServiceName, req.Description, private)
+	repo, err := client.CreateRepository(ctx, req.OwnerLogin, req.OwnerType, req.Repository(), req.Description, private)
 	if errors.Is(err, github.ErrRepositoryExists) && claimedID != 0 {
-		if existing, getErr := client.GetRepository(ctx, req.OwnerLogin, req.ServiceName); getErr == nil && existing.ID == claimedID {
+		if existing, getErr := client.GetRepository(ctx, req.OwnerLogin, req.Repository()); getErr == nil && existing.ID == claimedID {
 			return existing, true, nil
 		}
 	}

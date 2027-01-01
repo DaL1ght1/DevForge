@@ -261,6 +261,31 @@ All 400 jobs completed. With slow GitHub calls the work waits on the network, an
 
 The test found three problems that are fixed: the worker's topic check connected to partition 0, which made Kafka auto-create a missing topic with one partition (the dead-letter topic had one); responses and dead letters were sent without acknowledgement, so a lost write looked like a success and was never retried; and each response waited up to a second in the writer's batch before it was sent.
 
+## Hosting a public demo
+
+Demo mode turns a deployment into a sandbox that strangers can try without connecting their own GitHub account.
+
+1. Create a GitHub organization for demo repositories, and install your GitHub App on it.
+2. Add to `backend/.env`:
+
+   ```bash
+   DEMO_MODE=true
+   DEMO_GITHUB_ORG=your-demo-org
+   DEMO_GITHUB_INSTALLATION_ID=12345678   # the App's installation on that organization
+   DEMO_DAILY_LIMIT=3                     # optional, repositories per user per 24 hours
+   DEMO_RETENTION=24h                     # optional, how long a repository stays live
+   ```
+
+3. Restart the backend. It refuses to start if the organization or installation is missing.
+
+What changes:
+
+- **Every repository goes to the demo organization**, whatever the visitor's workspace. The name gets a six-character suffix from the service ID (`orders-1a2b3c`), so visitors who pick the same name do not collide. The generated code keeps the name the visitor typed.
+- **A daily cap per user.** Each user can create `DEMO_DAILY_LIMIT` repositories in any rolling 24 hours; the next request gets `429` with a `Retry-After` header. The count lives in its own table, so deleting services or workspaces does not reset it, and it is taken under a per-user Postgres advisory lock, so parallel requests cannot slip past the limit.
+- **Repositories are archived after `DEMO_RETENTION`.** A job runs every 10 minutes on one instance at a time (another advisory lock), archives expired repositories through the normal teardown path, and removes their services. Services that failed before getting a repository are simply removed.
+- **A banner on every page** names the demo organization and the retention, and shows signed-in visitors how many repositories they have left.
+- **Single services only.** Applications cannot be deleted yet, so they could not be cleaned up; the page still lets visitors design one and preview every file.
+
 ## Try the generator without the app
 
 Generate a project or a whole application locally, with no GitHub or database:

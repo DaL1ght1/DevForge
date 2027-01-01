@@ -249,3 +249,19 @@ html:has(dialog.modal[open]) {
     }
   }
 }
+
+.demo-strip {
+  background-color: var(--warn-wash);
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--warn) 16%, transparent) 0 6px,
+    transparent 6px 16px
+  );
+}
+
+@media (forced-colors: active) {
+  .demo-strip {
+    background-image: none;
+    border-bottom: 1px solid CanvasText;
+  }
+}

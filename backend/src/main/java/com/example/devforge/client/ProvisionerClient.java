@@ -36,7 +36,84 @@ public class ProvisionerClient {
       String visibility,
       String action,
       Long repositoryId,
-      RepositoryExtras extras) {
+      RepositoryExtras extras,
+      String repositoryName) {
+
+    public ProvisionRequest(
+        int contractVersion,
+        UUID jobId,
+        UUID serviceId,
+        UUID applicationId,
+        String serviceName,
+        String templateName,
+        String templateVersion,
+        String artifactDigest,
+        String packageName,
+        String className,
+        String description,
+        Map<String, String> variables,
+        Map<String, List<String>> features,
+        List<ApplicationServiceSpec> services,
+        long installationId,
+        String ownerLogin,
+        String ownerType,
+        String visibility,
+        String action,
+        Long repositoryId,
+        RepositoryExtras extras) {
+      this(
+          contractVersion,
+          jobId,
+          serviceId,
+          applicationId,
+          serviceName,
+          templateName,
+          templateVersion,
+          artifactDigest,
+          packageName,
+          className,
+          description,
+          variables,
+          features,
+          services,
+          installationId,
+          ownerLogin,
+          ownerType,
+          visibility,
+          action,
+          repositoryId,
+          extras,
+          null);
+    }
+
+    /**
+     * The repository to create: a distinct name in the demo organization, else the service name.
+     */
+    public ProvisionRequest withRepositoryName(String name) {
+      return new ProvisionRequest(
+          contractVersion,
+          jobId,
+          serviceId,
+          applicationId,
+          serviceName,
+          templateName,
+          templateVersion,
+          artifactDigest,
+          packageName,
+          className,
+          description,
+          variables,
+          features,
+          services,
+          installationId,
+          ownerLogin,
+          ownerType,
+          visibility,
+          action,
+          repositoryId,
+          extras,
+          name);
+    }
 
     public ProvisionRequest(
         int contractVersion,

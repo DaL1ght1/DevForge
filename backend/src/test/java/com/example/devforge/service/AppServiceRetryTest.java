@@ -60,7 +60,10 @@ class AppServiceRetryTest {
           events,
           jobs,
           workspaceService,
-          installations,
+          new com.example.devforge.demo.GithubDestinations(
+              new com.example.devforge.demo.DemoProperties(false, 0, null, 0, null, 0),
+              installations),
+          mock(com.example.devforge.demo.DemoQuota.class),
           mock(ServiceBlueprintResolver.class),
           mock(TemplateAccess.class),
           mock(ServiceTeardown.class),

@@ -74,7 +74,10 @@ class AppServiceImplementationTest {
           eventPublisher,
           provisioningJobRepository,
           workspaceService,
-          githubInstallationRepository,
+          new com.example.devforge.demo.GithubDestinations(
+              new com.example.devforge.demo.DemoProperties(false, 0, null, 0, null, 0),
+              githubInstallationRepository),
+          mock(com.example.devforge.demo.DemoQuota.class),
           new ServiceBlueprintResolver(
               templateVersionRepository,
               new TemplateManifestCache(new TemplateManifestParser()),
@@ -214,6 +217,71 @@ class AppServiceImplementationTest {
     order.verify(appServiceRepository).save(mappedService);
     order.verify(provisioningJobRepository).save(any());
     order.verify(eventPublisher).publishEvent(any(ProvisionRequestedEvent.class));
+  }
+
+  @Test
+  void demoModeSendsServicesToTheDemoOrganizationWithinTheQuota() {
+    com.example.devforge.demo.DemoQuota quota = mock(com.example.devforge.demo.DemoQuota.class);
+    AppServiceImplementation demoService =
+        new AppServiceImplementation(
+            appServiceRepository,
+            userRepository,
+            appServiceMapper,
+            eventPublisher,
+            provisioningJobRepository,
+            workspaceService,
+            new com.example.devforge.demo.GithubDestinations(
+                new com.example.devforge.demo.DemoProperties(
+                    true, 4242, "devforge-demo", 3, null, 0),
+                githubInstallationRepository),
+            quota,
+            new ServiceBlueprintResolver(
+                templateVersionRepository,
+                new TemplateManifestCache(new TemplateManifestParser()),
+                new TemplateSelectionResolver(),
+                contextResolver),
+            mock(TemplateAccess.class),
+            mock(ServiceTeardown.class),
+            mock(OutboxEventRepository.class),
+            JsonMapper.builder().build(),
+            mock(AuditLog.class),
+            mock(com.example.devforge.client.RepositoryExtrasResolver.class));
+    AppService mappedService = AppService.builder().name(dto.name()).build();
+    mappedService.setId(UUID.fromString("9f8e7d6c-0000-0000-0000-000000000000"));
+    Workspace personal =
+        Workspace.builder().id(UUID.randomUUID()).type(WorkspaceType.PERSONAL).build();
+    when(templateVersionRepository.findById(templateVersionId))
+        .thenReturn(Optional.of(templateVersion));
+    when(userRepository.findByKeycloakId(userKeycloakId)).thenReturn(Optional.of(user));
+    when(workspaceService.getOrCreatePersonal(user)).thenReturn(personal);
+    when(appServiceMapper.toEntity(dto)).thenReturn(mappedService);
+    when(appServiceRepository.save(mappedService)).thenReturn(mappedService);
+    when(contextResolver.resolve(eq(dto), any()))
+        .thenReturn(
+            new TemplateContext(
+                dto.name(),
+                "DemoService",
+                "com.devforge.demo",
+                "com/devforge/demo",
+                dto.description()));
+    when(provisioningJobRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+    demoService.createService(userKeycloakId, dto);
+
+    org.mockito.ArgumentCaptor<ProvisionRequestedEvent> event =
+        org.mockito.ArgumentCaptor.forClass(ProvisionRequestedEvent.class);
+    verify(eventPublisher).publishEvent(event.capture());
+    ProvisionerClient.ProvisionRequest request = event.getValue().request();
+    assertThat(request.installationId()).isEqualTo(4242L);
+    assertThat(request.ownerLogin()).isEqualTo("devforge-demo");
+    assertThat(request.ownerType()).isEqualTo("Organization");
+    assertThat(request.serviceName()).isEqualTo("demo-service");
+    assertThat(request.repositoryName()).isEqualTo("demo-service-9f8e7d");
+    assertThat(mappedService.getRepositoryOwner()).isEqualTo("devforge-demo");
+    InOrder order = inOrder(quota, appServiceRepository);
+    order.verify(quota).reserve(user);
+    order.verify(appServiceRepository).save(mappedService);
+    verifyNoInteractions(githubInstallationRepository);
   }
 
   @Test

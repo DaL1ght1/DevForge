@@ -64,7 +64,8 @@ class ProvisionerContractTest {
             "visibility",
             "action",
             "repositoryId",
-            "extras");
+            "extras",
+            "repositoryName");
     assertThat(json.get("extras").propertyNames())
         .containsExactlyInAnyOrder(
             "defaultBranch",

@@ -60,6 +60,7 @@ public class ApplicationServiceImplementation implements ApplicationService {
   private final UserRepository users;
   private final ProvisioningJobRepository jobs;
   private final GithubInstallationRepository installations;
+  private final com.example.devforge.demo.GithubDestinations destinations;
   private final WorkspaceService workspaceService;
   private final ApplicationBlueprintResolver blueprints;
   private final TemplateAccess templateAccess;
@@ -71,6 +72,11 @@ public class ApplicationServiceImplementation implements ApplicationService {
   @Override
   @Transactional
   public ApplicationResponse createApplication(UUID keycloakId, ApplicationCreationDto dto) {
+    if (destinations.demoMode()) {
+      throw new ConflictException(
+          "The demo creates single services only. Applications need a DevForge installation of"
+              + " your own.");
+    }
     ApplicationBlueprint blueprint = blueprints.resolve(dto);
     User user =
         users

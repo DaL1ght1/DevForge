@@ -64,7 +64,10 @@ class AppServiceImplementationAuthorizationTest {
           eventPublisher,
           mock(ProvisioningJobRepository.class),
           workspaceService,
-          mock(GithubInstallationRepository.class),
+          new com.example.devforge.demo.GithubDestinations(
+              new com.example.devforge.demo.DemoProperties(false, 0, null, 0, null, 0),
+              mock(GithubInstallationRepository.class)),
+          mock(com.example.devforge.demo.DemoQuota.class),
           new ServiceBlueprintResolver(
               templateVersionRepository,
               new TemplateManifestCache(new TemplateManifestParser()),

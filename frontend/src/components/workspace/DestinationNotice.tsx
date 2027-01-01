@@ -4,6 +4,7 @@ import Link from "next/link";
 import { GitBranch, TriangleAlert } from "lucide-react";
 import { WorkspaceResponse } from "@/types/api";
 import { hasRole } from "@/lib/workspaceRoles";
+import { demoRepositoryName } from "@/lib/demo";
 
 interface DestinationNoticeProps {
   workspace: WorkspaceResponse | null;
@@ -11,6 +12,8 @@ interface DestinationNoticeProps {
   githubLogin: string | null;
   loading: boolean;
   serviceName?: string;
+  /** Set in the hosted demo: every repository goes to this organization instead. */
+  demo?: { githubOrg: string; retentionHours: number } | null;
 }
 
 /** Tells the user exactly which GitHub account will own the repository before they create it. */
@@ -19,8 +22,24 @@ export function DestinationNotice({
   githubLogin,
   loading,
   serviceName,
+  demo,
 }: DestinationNoticeProps) {
   if (!workspace) return null;
+  if (demo) {
+    return (
+      <p className="flex gap-3 rounded-md border-l-4 border-l-warn bg-warn-wash px-4 py-3 text-sm leading-relaxed text-ink">
+        <GitBranch className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
+        <span>
+          The repository will be created in the demo organization as{" "}
+          <span className="font-mono font-semibold">
+            github.com/{demo.githubOrg}/{demoRepositoryName(serviceName ?? "")}
+          </span>
+          . The suffix keeps names unique between visitors, and the repository
+          is archived after {demo.retentionHours} hours.
+        </span>
+      </p>
+    );
+  }
   const settingsHref = `/workspaces/${workspace.id}`;
 
   if (loading) {

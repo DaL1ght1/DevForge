@@ -77,7 +77,7 @@ func applySettings(ctx context.Context, client RepoClient, req model.ProvisionRe
 	if !ok {
 		return nil
 	}
-	owner, repo, branch := req.OwnerLogin, req.ServiceName, req.Branch()
+	owner, repo, branch := req.OwnerLogin, req.Repository(), req.Branch()
 	var warnings []string
 	step := func(what string, call func(context.Context) error) {
 		sctx, cancel := context.WithTimeout(ctx, settingsTimeout)

@@ -95,6 +95,20 @@ func TestProvisionRequestMatchesBackendContract(t *testing.T) {
 	}
 }
 
+func TestRepositoryNameDefaultsToTheServiceName(t *testing.T) {
+	var req ProvisionRequest
+	if err := json.Unmarshal([]byte(`{"serviceName":"orders","repositoryName":null}`), &req); err != nil {
+		t.Fatal(err)
+	}
+	if req.Repository() != "orders" {
+		t.Fatalf("Repository() = %q, want orders", req.Repository())
+	}
+	req.RepositoryName = "orders-1a2b3c"
+	if req.Repository() != "orders-1a2b3c" {
+		t.Fatalf("Repository() = %q, want orders-1a2b3c", req.Repository())
+	}
+}
+
 func TestProvisionResponseUsesBackendFieldNames(t *testing.T) {
 	out, err := json.Marshal(ProvisionResponse{JobID: "j", ServiceID: "s", ApplicationID: "a", RepositoryID: 9, Status: "COMPLETED"})
 	if err != nil {

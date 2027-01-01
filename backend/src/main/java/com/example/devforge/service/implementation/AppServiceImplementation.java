@@ -11,9 +11,6 @@ import com.example.devforge.client.model.TemplateContext;
 import com.example.devforge.dto.AppServiceCreationDto;
 import com.example.devforge.dto.ProvisionRequestedEvent;
 import com.example.devforge.entity.AppService;
-import com.example.devforge.entity.GithubAccountType;
-import com.example.devforge.entity.GithubInstallation;
-import com.example.devforge.entity.GithubInstallationStatus;
 import com.example.devforge.entity.ProvisioningAction;
 import com.example.devforge.entity.ProvisioningJob;
 import com.example.devforge.entity.ProvisioningStatus;
@@ -24,12 +21,10 @@ import com.example.devforge.entity.Workspace;
 import com.example.devforge.entity.WorkspaceRole;
 import com.example.devforge.exception.AppServiceNotFoundException;
 import com.example.devforge.exception.ConflictException;
-import com.example.devforge.exception.GithubNotConnectedException;
 import com.example.devforge.exception.UserNotFoundException;
 import com.example.devforge.exception.WorkspaceNotFoundException;
 import com.example.devforge.mapper.AppServiceMapper;
 import com.example.devforge.repository.AppServiceRepository;
-import com.example.devforge.repository.GithubInstallationRepository;
 import com.example.devforge.repository.OutboxEventRepository;
 import com.example.devforge.repository.ProvisioningJobRepository;
 import com.example.devforge.repository.UserRepository;
@@ -62,7 +57,8 @@ public class AppServiceImplementation implements AppServiceService {
   private final ApplicationEventPublisher eventPublisher;
   private final ProvisioningJobRepository provisioningJobRepository;
   private final WorkspaceService workspaceService;
-  private final GithubInstallationRepository githubInstallationRepository;
+  private final com.example.devforge.demo.GithubDestinations destinations;
+  private final com.example.devforge.demo.DemoQuota demoQuota;
   private final ServiceBlueprintResolver blueprints;
   private final TemplateAccess templateAccess;
   private final ServiceTeardown serviceTeardown;
@@ -95,15 +91,12 @@ public class AppServiceImplementation implements AppServiceService {
       throw new ConflictException(
           "A service named " + appServiceDto.name() + " already exists in this workspace");
     }
-    // The destination comes only from a verified, active installation linked to the workspace.
-    GithubInstallation installation =
-        githubInstallationRepository
-            .findFirstByWorkspaceIdAndStatusOrderByCreatedAtAsc(
-                workspace.getId(), GithubInstallationStatus.ACTIVE)
-            .orElseThrow(
-                () ->
-                    new GithubNotConnectedException(
-                        "Connect a GitHub account to this workspace before creating services"));
+    // The destination comes only from a verified, active installation linked to the workspace,
+    // or from the demo organization when the hosted demo is on.
+    com.example.devforge.demo.GithubDestinations.Destination destination =
+        destinations.forWorkspace(
+            workspace, "Connect a GitHub account to this workspace before creating services");
+    demoQuota.reserve(user);
 
     AppService service = appServiceMapper.toEntity(appServiceDto);
     service.setOwner(user);
@@ -111,14 +104,14 @@ public class AppServiceImplementation implements AppServiceService {
     service.setTemplateVersion(templateVersion);
     service.setSelection(jsonMapper.writeValueAsString(selection));
     service.setStatus(ServiceStatus.CREATING);
-    service.setRepositoryOwner(installation.getAccountLogin());
+    service.setRepositoryOwner(destination.accountLogin());
     AppService saved = appServiceRepository.save(service);
     ProvisioningJob job =
         provisioningJobRepository.save(
             ProvisioningJob.builder()
                 .service(saved)
                 .status(ProvisioningStatus.PENDING)
-                .installationId(installation.getInstallationId())
+                .installationId(destination.installationId())
                 .build());
     TemplateContext ctx = blueprint.context();
 
@@ -138,15 +131,14 @@ public class AppServiceImplementation implements AppServiceService {
             selection.variables(),
             selection.features(),
             null,
-            installation.getInstallationId(),
-            installation.getAccountLogin(),
-            installation.getAccountType() == GithubAccountType.ORGANIZATION
-                ? "Organization"
-                : "User",
+            destination.installationId(),
+            destination.accountLogin(),
+            destination.ownerType(),
             repositoryOptions(appServiceDto).visibilityOrDefault(),
             ProvisioningAction.PROVISION.name(),
             null,
-            repositoryExtras.resolve(appServiceDto.repository(), workspace.getId()));
+            repositoryExtras.resolve(appServiceDto.repository(), workspace.getId()),
+            destinations.repositoryName(ctx.serviceName(), saved.getId()));
     eventPublisher.publishEvent(new ProvisionRequestedEvent(provRequest));
     audit.record(
         workspace,
@@ -219,53 +211,48 @@ public class AppServiceImplementation implements AppServiceService {
                         event.getPayload(), ProvisionerClient.ProvisionRequest.class))
             .orElseThrow(
                 () -> new ConflictException("The original provisioning request is not available"));
-    GithubInstallation installation =
-        githubInstallationRepository
-            .findFirstByWorkspaceIdAndStatusOrderByCreatedAtAsc(
-                service.getWorkspace().getId(), GithubInstallationStatus.ACTIVE)
-            .orElseThrow(
-                () ->
-                    new GithubNotConnectedException(
-                        "Connect a GitHub account to this workspace before retrying"));
+    com.example.devforge.demo.GithubDestinations.Destination installation =
+        destinations.forWorkspace(
+            service.getWorkspace(), "Connect a GitHub account to this workspace before retrying");
 
     ProvisioningJob job =
         provisioningJobRepository.save(
             ProvisioningJob.builder()
                 .service(service)
                 .status(ProvisioningStatus.PENDING)
-                .installationId(installation.getInstallationId())
+                .installationId(installation.installationId())
                 .build());
     service.setStatus(ServiceStatus.CREATING);
     service.setFailureReason(null);
-    service.setRepositoryOwner(installation.getAccountLogin());
+    service.setRepositoryOwner(installation.accountLogin());
     appServiceRepository.save(service);
 
     eventPublisher.publishEvent(
         new ProvisionRequestedEvent(
             new ProvisionerClient.ProvisionRequest(
-                ProvisionerClient.CONTRACT_VERSION,
-                job.getId(),
-                service.getId(),
-                null,
-                previous.serviceName(),
-                previous.templateName(),
-                previous.templateVersion(),
-                previous.artifactDigest(),
-                previous.packageName(),
-                previous.className(),
-                previous.description(),
-                previous.variables(),
-                previous.features(),
-                null,
-                installation.getInstallationId(),
-                installation.getAccountLogin(),
-                installation.getAccountType() == GithubAccountType.ORGANIZATION
-                    ? "Organization"
-                    : "User",
-                previous.visibility(),
-                ProvisioningAction.PROVISION.name(),
-                null,
-                previous.extras())));
+                    ProvisionerClient.CONTRACT_VERSION,
+                    job.getId(),
+                    service.getId(),
+                    null,
+                    previous.serviceName(),
+                    previous.templateName(),
+                    previous.templateVersion(),
+                    previous.artifactDigest(),
+                    previous.packageName(),
+                    previous.className(),
+                    previous.description(),
+                    previous.variables(),
+                    previous.features(),
+                    null,
+                    installation.installationId(),
+                    installation.accountLogin(),
+                    installation.ownerType(),
+                    previous.visibility(),
+                    ProvisioningAction.PROVISION.name(),
+                    null,
+                    previous.extras())
+                .withRepositoryName(
+                    destinations.repositoryName(previous.serviceName(), service.getId()))));
     audit.record(
         service.getWorkspace(),
         actor,
