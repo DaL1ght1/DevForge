@@ -11,6 +11,8 @@ Pick a stack, choose a database, broker and extras, preview every generated file
 ![Postgres](https://img.shields.io/badge/PostgreSQL-18-336791)
 ![Keycloak](https://img.shields.io/badge/Keycloak-26-4D4D4D)
 
+![Creating a Spring Boot service with PostgreSQL, Kafka and Flyway: the preview updates as options are picked, live status goes from requested to on GitHub in a few seconds, and the pushed repository opens with its README](docs/media/demo.gif)
+
 ## Highlights
 
 - **Composable templates:** 13 stacks, with feature selection (database, messaging, extras) on the Spring Boot templates.
