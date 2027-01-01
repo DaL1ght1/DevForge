@@ -58,4 +58,12 @@ public interface AppServiceRepository extends JpaRepository<AppService, UUID> {
   boolean existsByWorkspaceIdAndName(UUID workspaceId, String name);
 
   List<AppService> findAllByApplicationIdOrderByPort(UUID applicationId);
+
+  @Query(
+      "select s from AppService s join fetch s.owner join fetch s.workspace"
+          + " where s.templateVersion.template.id = :templateId and s.templateVersion.id <> :versionId"
+          + " and s.status = com.example.devforge.entity.ServiceStatus.PUSHED")
+  List<AppService> findOutdated(
+      @org.springframework.data.repository.query.Param("templateId") UUID templateId,
+      @org.springframework.data.repository.query.Param("versionId") UUID versionId);
 }

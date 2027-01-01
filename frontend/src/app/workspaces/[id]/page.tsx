@@ -1,6 +1,7 @@
 "use client";
 
 import { ActivityFeed } from "@/components/activity/ActivityFeed";
+import { SlackCard } from "@/components/workspace/SlackCard";
 import { activityApi } from "@/lib/api/activity";
 import { hasRole } from "@/lib/workspaceRoles";
 import Link from "next/link";
@@ -134,6 +135,9 @@ function WorkspaceDetail() {
           callbackMessage={callback}
         />
         <MembersCard workspace={workspace} onLeft={() => void handleLeft()} />
+        {hasRole(workspace, "ADMIN") && (
+          <SlackCard workspaceId={workspace.id} />
+        )}
         <section aria-labelledby="activity-title" className="pt-4">
           <h2
             id="activity-title"

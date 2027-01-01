@@ -48,6 +48,7 @@ public class KafkaServiceImplementation implements KafkaService {
   private final ServiceTeardown serviceTeardown;
   private final ApplicationEventPublisher events;
   private final AuditLog audit;
+  private final com.example.devforge.notification.Notifier notifier;
 
   @Override
   public void sendProvisionRequest(
@@ -142,6 +143,7 @@ public class KafkaServiceImplementation implements KafkaService {
     provisioningJobRepository.save(job);
     appServiceRepository.save(service);
     boolean pushed = service.getStatus() == ServiceStatus.PUSHED;
+    notifier.serviceFinished(service, pushed);
     audit.record(
         service.getWorkspace(),
         null,
@@ -229,6 +231,7 @@ public class KafkaServiceImplementation implements KafkaService {
     provisioningJobRepository.save(job);
     applicationRepository.save(application);
     appServiceRepository.saveAll(services);
+    notifier.applicationFinished(application, completed);
     audit.record(
         application.getWorkspace(),
         null,

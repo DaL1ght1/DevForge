@@ -44,6 +44,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                   "/applications",
                   "/services/*/retry",
                   "/services/*/upgrade/pull-request",
+                  "/workspaces/*/notifications/test",
                   "/workspaces/*/templates/upload",
                   "/workspaces/*/templates/import"),
               Scope.USER),

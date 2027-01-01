@@ -19,6 +19,7 @@ import { useAuth } from "@/context/AuthContext";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { LogoMark, Wordmark } from "@/components/layout/Logo";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { NotificationBell } from "@/components/layout/NotificationBell";
 import { WorkspaceSwitcher } from "@/components/layout/WorkspaceSwitcher";
 import { buttonClasses } from "@/components/ui/Button";
 import { templatesApi } from "@/lib/api/templates";
@@ -201,6 +202,7 @@ function AccountFooter() {
             </span>
           </span>
         </Link>
+        <NotificationBell placement="sidebar" />
         <ThemeToggle />
         <button
           type="button"
@@ -285,11 +287,13 @@ function MobileBar({ onSearch }: { onSearch: () => void }) {
         <LogoMark className="size-6" />
         <Wordmark />
       </Link>
+      <span className="ml-auto" />
+      <NotificationBell placement="header" />
       <button
         type="button"
         onClick={onSearch}
         aria-label="Search"
-        className="ml-auto inline-flex size-9 items-center justify-center rounded-[5px] text-ink-2 hover:bg-raised"
+        className="inline-flex size-9 items-center justify-center rounded-[5px] text-ink-2 hover:bg-raised"
       >
         <Search className="size-5" />
       </button>

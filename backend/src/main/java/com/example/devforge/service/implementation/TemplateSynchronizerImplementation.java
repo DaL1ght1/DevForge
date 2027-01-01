@@ -33,6 +33,7 @@ public class TemplateSynchronizerImplementation implements TemplateSynchronizer 
   private final TemplatePackager packager;
   private final TemplateArtifacts artifactStore;
   private final DataSource dataSource;
+  private final com.example.devforge.notification.Notifier notifier;
 
   private static final long SYNC_LOCK_KEY = 0x5D3F0E7A11L;
 
@@ -176,6 +177,7 @@ public class TemplateSynchronizerImplementation implements TemplateSynchronizer 
     if (prior != null) {
       prior.setActive(false);
       versions.save(prior);
+      notifier.templateUpdated(current);
     }
     return true;
   }

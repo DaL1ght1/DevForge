@@ -491,3 +491,26 @@ export type RepositoryOptionsRequest = Omit<
   RepositoryOptions,
   "defaultBranch" | "license"
 > & { defaultBranch?: string; license?: string };
+
+export type NotificationType =
+  "SERVICE_READY" | "PROVISIONING_FAILED" | "TEMPLATE_UPDATE";
+
+export interface NotificationItem {
+  id: string;
+  type: NotificationType;
+  title: string;
+  body: string | null;
+  link: string | null;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface NotificationFeed {
+  items: NotificationItem[];
+  unread: number;
+}
+
+export interface SlackSettings {
+  slackConfigured: boolean;
+  events: NotificationType[];
+}

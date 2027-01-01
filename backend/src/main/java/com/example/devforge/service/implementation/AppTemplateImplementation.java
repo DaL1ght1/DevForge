@@ -47,6 +47,7 @@ public class AppTemplateImplementation implements AppTemplateService {
   private final WorkspaceService workspaces;
   private final AuditLog audit;
   private final com.example.devforge.repository.UserRepository users;
+  private final com.example.devforge.notification.Notifier notifier;
 
   @Override
   @Transactional(readOnly = true)
@@ -157,6 +158,7 @@ public class AppTemplateImplementation implements AppTemplateService {
     appTemplateRepository.save(template);
     TemplateVersion saved = templateVersionRepository.save(version);
     record(template, keycloakId, AuditAction.TEMPLATE_PUBLISHED, version.getVersion());
+    notifier.templateUpdated(saved);
     return saved;
   }
 

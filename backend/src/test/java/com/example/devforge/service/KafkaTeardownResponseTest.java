@@ -41,7 +41,8 @@ class KafkaTeardownResponseTest {
           jobs,
           teardown,
           events,
-          mock(AuditLog.class));
+          mock(AuditLog.class),
+          mock(com.example.devforge.notification.Notifier.class));
 
   private final UUID serviceId = UUID.randomUUID();
   private final UUID jobId = UUID.randomUUID();
