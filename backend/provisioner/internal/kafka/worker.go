@@ -142,14 +142,18 @@ func NewProvisionWorker(opts Options, deps Dependencies) *ProvisionWorker {
 		})
 	}
 	writer := &kafka.Writer{
-		Addr:     kafka.TCP(opts.Brokers...),
-		Topic:    opts.ResponseTopic,
-		Balancer: &kafka.Hash{},
+		Addr:         kafka.TCP(opts.Brokers...),
+		Topic:        opts.ResponseTopic,
+		Balancer:     &kafka.Hash{},
+		RequiredAcks: kafka.RequireAll,
+		BatchTimeout: 5 * time.Millisecond,
 	}
 	dlq := &kafka.Writer{
-		Addr:     kafka.TCP(opts.Brokers...),
-		Topic:    opts.RequestTopic + dlqSuffix,
-		Balancer: &kafka.Hash{},
+		Addr:         kafka.TCP(opts.Brokers...),
+		Topic:        opts.RequestTopic + dlqSuffix,
+		Balancer:     &kafka.Hash{},
+		RequiredAcks: kafka.RequireAll,
+		BatchTimeout: 5 * time.Millisecond,
 	}
 	w := newWorker(readers, writer, deps)
 	metrics.SetConsumerLag(func() float64 {
@@ -195,40 +199,64 @@ func newWorker(readers []*kafka.Reader, writer messageWriter, deps Dependencies)
 	}
 }
 
+// ensureTopics creates missing topics with the given partition count and adds partitions to
+// existing ones that have fewer, so that every consumer of the group can be given work. It never
+// connects to a topic's partition first: that would make a broker with topic auto-creation
+// create it with its default single partition.
 func ensureTopics(brokers []string, partitions int, topics ...string) {
 	if len(brokers) == 0 || len(topics) == 0 {
 		return
 	}
-
-	checkCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+	client := &kafka.Client{Addr: kafka.TCP(brokers...), Timeout: 10 * time.Second}
 
-	dialer := &kafka.Dialer{Timeout: 10 * time.Second}
-	conn, err := dialer.DialLeader(checkCtx, "tcp", brokers[0], topics[0], 0)
-	if err == nil {
-		_ = conn.Close()
+	configs := make([]kafka.TopicConfig, 0, len(topics))
+	for _, topic := range topics {
+		configs = append(configs, kafka.TopicConfig{Topic: topic, NumPartitions: partitions, ReplicationFactor: 1})
+	}
+	created, err := client.CreateTopics(ctx, &kafka.CreateTopicsRequest{Topics: configs})
+	if err != nil {
+		log.Printf("[Kafka Worker] Topic creation failed: %v", err)
 		return
 	}
-
-	conn, err = dialer.DialContext(checkCtx, "tcp", brokers[0])
+	var existing []string
+	for _, topic := range topics {
+		switch err := created.Errors[topic]; {
+		case err == nil:
+		case errors.Is(err, kafka.TopicAlreadyExists):
+			existing = append(existing, topic)
+		default:
+			log.Printf("[Kafka Worker] Topic %s could not be created: %v", topic, err)
+		}
+	}
+	if len(existing) == 0 {
+		return
+	}
+	meta, err := client.Metadata(ctx, &kafka.MetadataRequest{Topics: existing})
 	if err != nil {
 		log.Printf("[Kafka Worker] Topic check failed: %v", err)
 		return
 	}
-	defer func() {
-		_ = conn.Close()
-	}()
-
-	configs := make([]kafka.TopicConfig, 0, len(topics))
-	for _, topic := range topics {
-		configs = append(configs, kafka.TopicConfig{
-			Topic:             topic,
-			NumPartitions:     partitions,
-			ReplicationFactor: 1,
-		})
+	var grow []kafka.TopicPartitionsConfig
+	for _, topic := range meta.Topics {
+		if topic.Error == nil && len(topic.Partitions) < partitions {
+			log.Printf("[Kafka Worker] Topic %s has %d partitions, raising it to %d", topic.Name, len(topic.Partitions), partitions)
+			grow = append(grow, kafka.TopicPartitionsConfig{Name: topic.Name, Count: int32(partitions)})
+		}
 	}
-	if err := conn.CreateTopics(configs...); err != nil {
-		log.Printf("[Kafka Worker] Topic creation/check failed: %v", err)
+	if len(grow) == 0 {
+		return
+	}
+	resp, err := client.CreatePartitions(ctx, &kafka.CreatePartitionsRequest{Topics: grow})
+	if err != nil {
+		log.Printf("[Kafka Worker] Adding partitions failed: %v", err)
+		return
+	}
+	for name, err := range resp.Errors {
+		if err != nil && !errors.Is(err, kafka.InvalidPartitionNumber) {
+			log.Printf("[Kafka Worker] Adding partitions to %s failed: %v", name, err)
+		}
 	}
 }
 

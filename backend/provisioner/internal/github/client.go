@@ -8,7 +8,9 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -41,11 +43,40 @@ type Repository struct {
 	HTMLURL  string
 }
 
+var apiURL atomic.Pointer[string]
+
+// SetAPIURL points every client at another GitHub API, such as the load-test mock. Empty keeps
+// api.github.com.
+func SetAPIURL(raw string) error {
+	raw = strings.TrimRight(strings.TrimSpace(raw), "/")
+	if raw == "" {
+		apiURL.Store(nil)
+		return nil
+	}
+	if u, err := url.Parse(raw); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("GITHUB_API_URL %q is not an http(s) URL", raw)
+	}
+	apiURL.Store(&raw)
+	return nil
+}
+
+func currentAPIURL() string {
+	if p := apiURL.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
+
 func NewClient(transport http.RoundTripper, opts ...github.ClientOptionsFunc) (*Client, error) {
-	opts = append([]github.ClientOptionsFunc{
+	base := []github.ClientOptionsFunc{
 		github.WithTransport(metrics.GithubTransport(transport)),
 		github.WithTimeout(30 * time.Second),
-	}, opts...)
+	}
+	if custom := currentAPIURL(); custom != "" {
+		root := custom + "/"
+		base = append(base, github.WithURLs(&root, &root))
+	}
+	opts = append(base, opts...)
 	gh, err := github.NewClient(opts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create github client: %w", err)

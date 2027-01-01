@@ -56,6 +56,9 @@ func (f *ClientFactory) transport(installationID int64) (*ghinstallation.Transpo
 	if err != nil {
 		return nil, fmt.Errorf("github app auth for installation %d failed: %w", installationID, err)
 	}
+	if custom := currentAPIURL(); custom != "" {
+		t.BaseURL = custom
+	}
 	f.transports[installationID] = t
 	return t, nil
 }

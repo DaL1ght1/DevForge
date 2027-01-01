@@ -183,6 +183,29 @@ The metrics ports are not published to the host, and the backend serves metrics 
 
 **Traces.** Add `OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4318` to `backend/.env` (use `http://localhost:4318` for a backend run outside Docker) and restart the backend and provisioner. About 10% of requests are traced (`TRACING_SAMPLING` for the backend, `OTEL_TRACES_SAMPLER_ARG` for the provisioner; the provisioner follows the backend's decision). One trace follows a service from the HTTP request through the transactional outbox (the `traceparent` is stored with the outbox row and restored when the relay sends), the Kafka request, the worker's render, repository, push and configure steps and its calls back to the API, to the Kafka response handled by the backend. Leave the variable unset and nothing is exported.
 
+## Scaling the worker
+
+Provision requests are keyed by service ID, so every message about one service lands on the same partition and is handled in order. The request topic has `KAFKA_PARTITIONS` partitions (12), and each provisioner replica runs `PROVISION_CONCURRENCY` consumers (4) in one consumer group. Kafka gives each partition to exactly one consumer, and a consumer handles one job at a time, so capacity grows with replicas only until there is one consumer per partition: 3 replicas here.
+
+Scale the compose worker with `docker compose up -d --scale provisioner=3`. On Kubernetes, [`backend/deploy/k8s/provisioner.yaml`](backend/deploy/k8s/provisioner.yaml) has a Deployment and a KEDA `ScaledObject` that adds a replica for every 8 messages of consumer lag, between 1 and 3 replicas, and scales down after 5 quiet minutes. Raise the partition count before the replica cap; the worker adds partitions to an existing topic when `KAFKA_PARTITIONS` grows.
+
+**Load test.** `go run ./cmd/loadtest` (from `backend/provisioner`, with Kafka running) starts an in-memory GitHub mock and the given number of worker replicas in one process, publishes 50 provision requests of the Spring Boot template spread over 10 GitHub installations, and times each one until its response arrives. It exercises the real worker: Kafka, rendering, the GitHub REST client and git pushes over HTTP. Results on a laptop (12 partitions, 4 consumers and 2 jobs per installation per replica):
+
+| GitHub latency | Replicas | Wall time | Throughput | p50 | p95 |
+|---|---:|---:|---:|---:|---:|
+| 150 ms per call | 1 | 2.95 s | 17.0 jobs/s | 1.77 s | 2.78 s |
+| | 2 | 2.02 s | 24.7 jobs/s | 1.17 s | 1.90 s |
+| | 3 | 1.88 s | 26.7 jobs/s | 1.18 s | 1.87 s |
+| | 4 | 1.85 s | 27.1 jobs/s | 0.84 s | 1.68 s |
+| 500 ms per call | 1 | 8.38 s | 6.0 jobs/s | 4.73 s | 7.85 s |
+| | 2 | 8.35 s | 6.0 jobs/s | 3.55 s | 7.30 s |
+| | 3 | 4.13 s | 12.1 jobs/s | 2.56 s | 3.61 s |
+| | 4 | 3.73 s | 13.4 jobs/s | 2.15 s | 3.57 s |
+
+All 400 jobs completed. With slow GitHub calls the work waits on the network, and the numbers follow the partition rule: 2 replicas (8 consumers, some owning two partitions) finish no sooner than 1, because the run ends when the busiest consumer does; 3 replicas give every partition its own consumer and double throughput; a 4th adds little. With fast calls the replicas compete for the same laptop CPU, so the gains are smaller. Flags such as `-jobs`, `-replicas 1,3`, `-latency 800ms` and `-partitions 24` change the setup.
+
+The test found three problems that are fixed: the worker's topic check connected to partition 0, which made Kafka auto-create a missing topic with one partition (the dead-letter topic had one); responses and dead letters were sent without acknowledgement, so a lost write looked like a success and was never retried; and each response waited up to a second in the writer's batch before it was sent.
+
 ## Try the generator without the app
 
 Generate a project or a whole application locally, with no GitHub or database:

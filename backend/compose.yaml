@@ -146,7 +146,7 @@ services:
       kafka:
         condition: service_healthy
     ports:
-      - '8081:8081'
+      - '8081-8083:8081'
     networks:
       - devForge
 

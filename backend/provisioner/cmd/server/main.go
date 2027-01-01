@@ -28,6 +28,12 @@ func main() {
 		log.Fatalf("[Config Error] %v", err)
 	}
 
+	if err := github.SetAPIURL(cfg.GithubAPIURL); err != nil {
+		log.Fatalf("[Config Error] %v", err)
+	}
+	if cfg.GithubAPIURL != "" {
+		log.Printf("[Provisioner] GitHub API at %s", cfg.GithubAPIURL)
+	}
 	gen := generator.NewProjectGenerator(cfg.TemplatesDir)
 	factory := github.NewClientFactory(cfg.GithubAppID, cfg.GithubAppPrivateKey)
 	deps := provKafka.Dependencies{

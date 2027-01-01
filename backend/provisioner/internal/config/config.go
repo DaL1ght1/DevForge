@@ -25,6 +25,7 @@ type Config struct {
 	BackendInternalURL  string
 	InternalAPIToken    string
 	MetricsAddr         string
+	GithubAPIURL        string
 	Concurrency         int
 	PerInstallation     int
 	Partitions          int
@@ -158,6 +159,7 @@ func Load() (*Config, error) {
 		BackendInternalURL:  getEnvOrDefault("BACKEND_INTERNAL_URL", "http://backend:8080/api/v1"),
 		InternalAPIToken:    os.Getenv("INTERNAL_API_TOKEN"),
 		MetricsAddr:         metricsAddr(),
+		GithubAPIURL:        os.Getenv("GITHUB_API_URL"),
 		Concurrency:         concurrency,
 		PerInstallation:     perInstallation,
 		Partitions:          partitions,

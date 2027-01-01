@@ -1,0 +1,106 @@
+# The provisioning worker on Kubernetes, scaled by KEDA on the consumer lag of its request topic.
+# Values match compose and .env.example: topic provisioning-requestTopic with 12 partitions,
+# consumer group devforge, 4 consumers per replica. Secrets come from the devforge-provisioner
+# Secret (GITHUB_APP_ID, INTERNAL_API_TOKEN and the GitHub App key as github-app.pem).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devforge-provisioner
+  labels:
+    app: devforge-provisioner
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: devforge-provisioner
+  template:
+    metadata:
+      labels:
+        app: devforge-provisioner
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9091"
+    spec:
+      terminationGracePeriodSeconds: 200
+      containers:
+        - name: provisioner
+          image: ghcr.io/your-org/devforge-provisioner:latest
+          ports:
+            - name: http
+              containerPort: 8081
+            - name: metrics
+              containerPort: 9091
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: kafka:9092
+            - name: REQUEST_TOPIC
+              value: provisioning
+            - name: RESPONSE_TOPIC
+              value: provisioning
+            - name: GROUP_ID
+              value: devforge
+            - name: KAFKA_PARTITIONS
+              value: "12"
+            - name: PROVISION_CONCURRENCY
+              value: "4"
+            - name: PROVISION_PER_INSTALLATION
+              value: "2"
+            - name: BACKEND_INTERNAL_URL
+              value: http://devforge-backend:8080/api/v1
+            - name: GITHUB_APP_PRIVATE_KEY_PATH
+              value: /run/secrets/github-app.pem
+          envFrom:
+            - secretRef:
+                name: devforge-provisioner
+          volumeMounts:
+            - name: github-app-key
+              mountPath: /run/secrets/github-app.pem
+              subPath: github-app.pem
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: github-app-key
+          secret:
+            secretName: devforge-provisioner
+            items:
+              - key: github-app.pem
+                path: github-app.pem
+---
+# A replica runs 4 consumers and Kafka gives each partition to one consumer, so 12 partitions keep
+# at most 3 replicas busy: a 4th would only add idle consumers (see the load test in the README).
+# Raise KAFKA_PARTITIONS before raising maxReplicaCount.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: devforge-provisioner
+spec:
+  scaleTargetRef:
+    name: devforge-provisioner
+  minReplicaCount: 1
+  maxReplicaCount: 3
+  pollingInterval: 15
+  cooldownPeriod: 300
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 300
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka:9092
+        consumerGroup: devforge
+        topic: provisioning-requestTopic
+        lagThreshold: "8"
+        activationLagThreshold: "1"
+        allowIdleConsumers: "false"
+        offsetResetPolicy: earliest
