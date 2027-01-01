@@ -115,7 +115,7 @@ Packages follow a layered structure: `controller` → `service` interface → `s
 | `entity`, `dto`, `mapper` | Persistence model, API records, MapStruct mapping |
 | `template` | Manifest parsing, selection validation, deterministic archiving |
 | `client` | The Kafka contract and resolvers that turn a request into a validated blueprint |
-| `outbox` | Transactional outbox writer and relay |
+| `outbox` | Transactional outbox writer, relay, and the hourly purge of sent rows |
 | `security` | JWT resolution, cookies, CSRF filter, token encryption |
 | `token` | Personal access tokens scoped to a workspace, and the filter that limits what they can call |
 | `live` | Progress events from Kafka fanned out to browsers over server-sent events |
@@ -303,7 +303,6 @@ Generated projects are the real product, so CI builds them instead of only testi
 
 Being clear about limits is part of the design:
 
-- **Sent outbox rows are never purged.** The table grows with every job; a scheduled cleanup is needed.
 - **Monorepo CI builds images only.** It does not yet run each service's own tests.
 - **A single service cannot yet be removed from an application.**
 - **Template archives lose executable bits.** This must change before a template includes `mvnw` or `gradlew`.

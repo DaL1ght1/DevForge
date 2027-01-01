@@ -38,7 +38,7 @@ public class GlobalExceptionHandler {
   public ResponseEntity<ApiErrorResponse> handleUnknownRoute(
       Exception ex, HttpServletRequest request) {
 
-    log.warn("No handler for path [{}]", request.getRequestURI());
+    log.debug("No handler for path [{}]", request.getRequestURI());
 
     ApiErrorResponse error =
         new ApiErrorResponse(

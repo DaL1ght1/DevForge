@@ -31,7 +31,7 @@ public class OutboxCleanup {
   private final TransactionTemplate transactions;
   private final Clock clock;
 
-  @Scheduled(fixedDelay = 1, initialDelay = 5, timeUnit = TimeUnit.HOURS)
+  @Scheduled(fixedDelay = 60, initialDelay = 5, timeUnit = TimeUnit.MINUTES)
   public void scheduled() {
     purgeExpired();
   }

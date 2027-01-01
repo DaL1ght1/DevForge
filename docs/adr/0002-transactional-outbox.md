@@ -26,7 +26,7 @@ Write the Kafka message into an `outbox_event` table in the same transaction as 
 - A committed service always produces a message, eventually. A crash at any point either leaves the row unsent, in which case it is sent later, or sent, in which case the job was already moved forward.
 - Delivery is **at least once**: the relay can crash after the send but before marking the row. Every consumer must therefore be idempotent. The worker claims each job through `POST /internal/provisioning/jobs/{id}/claim` before calling GitHub. The claim refuses jobs that are already finished, and returns the repository an earlier attempt recorded, so a redelivered message reuses that repository instead of creating a second one.
 - The outbox is one more thing to monitor. The Grafana dashboard tracks its backlog and the age of its oldest unsent row, which is the first number to look at when jobs seem stuck.
-- Sent rows are kept, and nothing deletes them yet, so the table grows with every job. A scheduled purge of rows sent more than a few days ago is a known gap.
+- Sent rows are kept for `OUTBOX_RETENTION` (7 days by default) as a record of what was sent, then `OutboxCleanup` deletes them every hour, in batches, under an advisory lock so only one instance purges at a time. Unsent rows are never deleted.
 - Messages can leave in a different order than they were written when several relay instances run. This does not matter here: each message is keyed by service ID, so all messages about one service land on one partition, and the claim step rejects any that arrive after the job finished.
 
 ## Alternatives considered
