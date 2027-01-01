@@ -15,6 +15,13 @@ public interface GithubAccountRepository extends JpaRepository<GithubAccount, UU
 
   Optional<GithubAccount> findByUserId(UUID userId);
 
+  @Query(
+      "select a.login from GithubAccount a, WorkspaceMember m where m.user = a.user"
+          + " and m.workspace.id = :workspaceId and m.role in :roles order by a.login")
+  java.util.List<String> findLoginsOfWorkspaceMembers(
+      @Param("workspaceId") UUID workspaceId,
+      @Param("roles") java.util.Collection<com.example.devforge.entity.WorkspaceRole> roles);
+
   Optional<GithubAccount> findByGithubUserId(long githubUserId);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -16,7 +16,7 @@ func TestCommitProjectBuildsSingleCommitOnMainInMemory(t *testing.T) {
 		{Path: "mvnw", Content: []byte("#!/bin/sh"), Mode: 0o755},
 	}}
 
-	repo, err := commitProject(project)
+	repo, err := commitProject(project, "refs/heads/main")
 	if err != nil {
 		t.Fatalf("commitProject: %v", err)
 	}
@@ -24,8 +24,8 @@ func TestCommitProjectBuildsSingleCommitOnMainInMemory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if head.Name() != mainBranch {
-		t.Fatalf("HEAD = %s, want %s", head.Name(), mainBranch)
+	if head.Name() != "refs/heads/main" {
+		t.Fatalf("HEAD = %s, want refs/heads/main", head.Name())
 	}
 	commit, err := repo.CommitObject(head.Hash())
 	if err != nil {

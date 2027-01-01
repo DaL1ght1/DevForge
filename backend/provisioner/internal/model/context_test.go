@@ -7,7 +7,7 @@ import (
 )
 
 const backendRequest = `{
-  "contractVersion": 5,
+  "contractVersion": 6,
   "jobId": "11111111-1111-1111-1111-111111111111",
   "serviceId": "22222222-2222-2222-2222-222222222222",
   "applicationId": "33333333-3333-3333-3333-333333333333",
@@ -38,7 +38,15 @@ const backendRequest = `{
   "ownerType": "Organization",
   "visibility": "private",
   "action": "PROVISION",
-  "repositoryId": null
+  "repositoryId": null,
+  "extras": {
+    "defaultBranch": "trunk",
+    "protectDefaultBranch": true,
+    "topics": ["java"],
+    "license": "mit",
+    "licenseHolder": "Acme",
+    "codeOwners": ["alice"]
+  }
 }`
 
 func TestProvisionRequestMatchesBackendContract(t *testing.T) {
@@ -70,6 +78,14 @@ func TestProvisionRequestMatchesBackendContract(t *testing.T) {
 		OwnerType:      OwnerTypeOrganization,
 		Visibility:     "private",
 		Action:         ActionProvision,
+		Extras: &RepositoryExtras{
+			DefaultBranch:        "trunk",
+			ProtectDefaultBranch: true,
+			Topics:               []string{"java"},
+			License:              "mit",
+			LicenseHolder:        "Acme",
+			CodeOwners:           []string{"alice"},
+		},
 	}
 	if !reflect.DeepEqual(req, want) {
 		t.Fatalf("decoded %+v, want %+v", req, want)

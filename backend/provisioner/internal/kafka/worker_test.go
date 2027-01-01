@@ -119,7 +119,7 @@ type fakePusher struct {
 	pushes   []push
 }
 
-func (p *fakePusher) PushProject(ctx context.Context, _ *generator.Project, remoteURL string, tokens git.TokenSource, force bool) error {
+func (p *fakePusher) PushProject(ctx context.Context, _ *generator.Project, remoteURL string, tokens git.TokenSource, force bool, _ string) error {
 	token, _ := tokens.Token(ctx)
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -304,7 +304,7 @@ func TestPushFailureDeletesOnlyTheCreatedRepository(t *testing.T) {
 }
 
 func TestContractVersionsWithinSupportedRangeAreAccepted(t *testing.T) {
-	for version, ok := range map[int]bool{1: false, 2: true, 3: true, 4: true, 5: true, 6: false} {
+	for version, ok := range map[int]bool{1: false, 2: true, 3: true, 4: true, 5: true, 6: true, 7: false} {
 		req := request("v", 100, "acme", model.OwnerTypeOrganization)
 		req.ContractVersion = version
 		if err := validateRequest(req); (err == nil) != ok {

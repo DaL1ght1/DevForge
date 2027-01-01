@@ -130,6 +130,7 @@ public class KafkaServiceImplementation implements KafkaService {
       service.setStatus(ServiceStatus.PUSHED);
       service.setRepositoryUrl(response.repositoryUrl());
       service.setRepositoryId(response.repositoryId());
+      service.setRepositoryWarnings(warnings(response));
       job.setStatus(ProvisioningStatus.COMPLETED);
     } else {
       service.setStatus(ServiceStatus.FAILED);
@@ -217,8 +218,9 @@ public class KafkaServiceImplementation implements KafkaService {
       service.setStatus(application.getStatus());
       if (completed) {
         service.setRepositoryUrl(
-            response.repositoryUrl() + "/tree/main/services/" + service.getName());
+            response.repositoryUrl() + "/tree/HEAD/services/" + service.getName());
         service.setRepositoryId(response.repositoryId());
+        service.setRepositoryWarnings(warnings(response));
       } else {
         service.setFailureReason(response.errorMessage());
       }
@@ -246,6 +248,12 @@ public class KafkaServiceImplementation implements KafkaService {
     if (value == null) return java.util.Map.of();
     if (value.length() > 500) value = value.substring(0, 500);
     return java.util.Map.of(pushed ? "repository" : "error", value);
+  }
+
+  private static String warnings(ProvisionerClient.ProvisionResponse response) {
+    if (response.warnings() == null || response.warnings().isEmpty()) return null;
+    String joined = String.join("\n", response.warnings());
+    return joined.length() > 2000 ? joined.substring(0, 2000) : joined;
   }
 
   private Optional<ProvisioningJob> findJob(ProvisionerClient.ProvisionResponse response) {

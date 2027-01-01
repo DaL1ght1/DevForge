@@ -183,6 +183,7 @@ export interface ApplicationCreationDto {
   description?: string;
   workspaceId?: string;
   services: ApplicationServiceInput[];
+  repository?: RepositoryOptionsRequest;
 }
 
 export interface ApplicationServiceSummary {
@@ -247,6 +248,7 @@ export interface AppServiceCreationDto {
   variables?: Record<string, string>;
   /** Feature group id -> selected option ids, e.g. { database: ["postgresql"] }. */
   features?: Record<string, string[]>;
+  repository?: RepositoryOptionsRequest;
   language?: string;
   framework?: string;
   buildTool?: string;
@@ -269,6 +271,7 @@ export interface AppServiceResponse {
   workspace?: WorkspaceSummaryResponse;
   createdAt: string;
   updatedAt: string;
+  repositoryWarnings?: string[];
 }
 
 export interface AppDeploymentResponse {
@@ -474,3 +477,17 @@ export interface UpgradeDiff {
   changes: UpgradeFileChange[];
   unchanged: number;
 }
+
+export interface RepositoryOptions {
+  visibility: "private" | "public";
+  defaultBranch: string;
+  protectDefaultBranch: boolean;
+  topics: string[];
+  license: string;
+  codeOwners: boolean;
+}
+
+export type RepositoryOptionsRequest = Omit<
+  RepositoryOptions,
+  "defaultBranch" | "license"
+> & { defaultBranch?: string; license?: string };

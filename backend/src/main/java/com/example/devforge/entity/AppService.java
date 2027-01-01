@@ -103,4 +103,8 @@ public class AppService {
 
   @Column(name = "update_pull_request_version", length = 100)
   private String updatePullRequestVersion;
+
+  @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.LONGVARCHAR)
+  @Column(name = "repository_warnings", columnDefinition = "TEXT")
+  private String repositoryWarnings;
 }

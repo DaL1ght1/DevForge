@@ -2,7 +2,7 @@ package model
 
 import "time"
 
-const ContractVersion = 5
+const ContractVersion = 6
 const MinContractVersion = 2
 
 const (
@@ -37,6 +37,27 @@ type ProvisionRequest struct {
 	Visibility      string               `json:"visibility"`
 	Action          string               `json:"action,omitempty"`
 	RepositoryID    int64                `json:"repositoryId,omitempty"`
+	Extras          *RepositoryExtras    `json:"extras,omitempty"`
+}
+
+// RepositoryExtras are repository settings chosen at creation that do not depend on the template.
+type RepositoryExtras struct {
+	DefaultBranch        string   `json:"defaultBranch,omitempty"`
+	ProtectDefaultBranch bool     `json:"protectDefaultBranch,omitempty"`
+	Topics               []string `json:"topics,omitempty"`
+	License              string   `json:"license,omitempty"`
+	LicenseHolder        string   `json:"licenseHolder,omitempty"`
+	CodeOwners           []string `json:"codeOwners,omitempty"`
+}
+
+const DefaultBranch = "main"
+
+// Branch is the branch the scaffold is pushed to.
+func (r ProvisionRequest) Branch() string {
+	if r.Extras != nil && r.Extras.DefaultBranch != "" {
+		return r.Extras.DefaultBranch
+	}
+	return DefaultBranch
 }
 
 func (r ProvisionRequest) IsApplication() bool {
@@ -48,15 +69,16 @@ func (r ProvisionRequest) IsTeardown() bool {
 }
 
 type ProvisionResponse struct {
-	JobID         string `json:"jobId,omitempty"`
-	ServiceID     string `json:"serviceId"`
-	ApplicationID string `json:"applicationId,omitempty"`
-	ServiceName   string `json:"serviceName"`
-	OutputPath    string `json:"outputPath,omitempty"`
-	RepositoryURL string `json:"repositoryUrl,omitempty"`
-	RepositoryID  int64  `json:"repositoryId,omitempty"`
-	Status        string `json:"status"`
-	ErrorMessage  string `json:"errorMessage,omitempty"`
+	JobID         string   `json:"jobId,omitempty"`
+	ServiceID     string   `json:"serviceId"`
+	ApplicationID string   `json:"applicationId,omitempty"`
+	ServiceName   string   `json:"serviceName"`
+	OutputPath    string   `json:"outputPath,omitempty"`
+	RepositoryURL string   `json:"repositoryUrl,omitempty"`
+	RepositoryID  int64    `json:"repositoryId,omitempty"`
+	Status        string   `json:"status"`
+	ErrorMessage  string   `json:"errorMessage,omitempty"`
+	Warnings      []string `json:"warnings,omitempty"`
 }
 
 const (

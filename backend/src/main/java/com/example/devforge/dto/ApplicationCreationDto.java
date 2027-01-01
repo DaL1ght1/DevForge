@@ -18,7 +18,13 @@ public record ApplicationCreationDto(
         String name,
     @Size(max = 500) String description,
     UUID workspaceId,
-    @NotNull @Size(min = 1, max = 10) List<@Valid @NotNull Service> services) {
+    @NotNull @Size(min = 1, max = 10) List<@Valid @NotNull Service> services,
+    @Valid RepositoryOptions repository) {
+
+  public ApplicationCreationDto(
+      String name, String description, UUID workspaceId, List<Service> services) {
+    this(name, description, workspaceId, services, null);
+  }
 
   public record Service(
       @NotBlank

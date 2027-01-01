@@ -1,5 +1,12 @@
 "use client";
 
+import { RepositoryOptionsForm } from "@/components/services/RepositoryOptionsForm";
+import {
+  defaultRepositoryOptions,
+  hasChoices,
+  repositoryOptionErrors,
+  toRequest,
+} from "@/lib/repositoryOptions";
 import React, { useEffect, useMemo, useState } from "react";
 import { Page, PageHeader } from "@/components/layout/PageHeader";
 import Link from "next/link";
@@ -65,6 +72,7 @@ export default function NewApplicationPage() {
     services: [newService()],
   }));
   const [step, setStep] = useState<1 | 2>(1);
+  const [repository, setRepository] = useState(defaultRepositoryOptions);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [githubNotConnected, setGithubNotConnected] = useState(false);
@@ -88,8 +96,11 @@ export default function NewApplicationPage() {
   }, [activeWorkspace?.id]);
 
   const errors = useMemo(
-    () => applicationErrors(draft, options),
-    [draft, options],
+    () => [
+      ...applicationErrors(draft, options),
+      ...repositoryOptionErrors(repository),
+    ],
+    [draft, options, repository],
   );
   const request = useMemo(
     () =>
@@ -143,7 +154,10 @@ export default function NewApplicationPage() {
     setSubmitError(null);
     setGithubNotConnected(false);
     try {
-      const created = await applicationsApi.create(request);
+      const created = await applicationsApi.create({
+        ...request,
+        repository: hasChoices(repository) ? toRequest(repository) : undefined,
+      });
       router.push(`/applications/${created.id}`);
     } catch (err: unknown) {
       setSubmitError(
@@ -251,6 +265,23 @@ export default function NewApplicationPage() {
               <Plus className="h-3.5 w-3.5 mr-1.5" />
               Add Service
             </Button>
+
+            <section
+              aria-labelledby="repository-options-title"
+              className="space-y-4 border-t border-line pt-6"
+            >
+              <h2
+                id="repository-options-title"
+                className="font-condensed text-xl font-bold text-ink"
+              >
+                Repository
+              </h2>
+              <RepositoryOptionsForm
+                value={repository}
+                onChange={setRepository}
+                branchError={repositoryOptionErrors(repository)[0]}
+              />
+            </section>
           </>
         ) : (
           <>

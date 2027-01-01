@@ -1,5 +1,12 @@
 "use client";
 
+import { RepositoryOptionsForm } from "@/components/services/RepositoryOptionsForm";
+import {
+  defaultRepositoryOptions,
+  hasChoices,
+  repositoryOptionErrors,
+  toRequest,
+} from "@/lib/repositoryOptions";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useMemo, useState } from "react";
@@ -60,6 +67,7 @@ export default function NewServicePage() {
   } | null>(null);
   const [variables, setVariables] = useState<Record<string, string>>({});
   const [features, setFeatures] = useState<FeatureSelection>({});
+  const [repository, setRepository] = useState(defaultRepositoryOptions);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<Error | null>(null);
   const [githubMissing, setGithubMissing] = useState(false);
@@ -236,10 +244,12 @@ export default function NewServicePage() {
     [ready, templateId, name, description, variables, features],
   );
 
+  const repositoryErrors = repositoryOptionErrors(repository);
+
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     setNameTouched(true);
-    if (!ready || !templateId) return;
+    if (!ready || !templateId || repositoryErrors.length > 0) return;
     setCreateError(null);
     setGithubMissing(false);
     setCreating(true);
@@ -251,6 +261,7 @@ export default function NewServicePage() {
         variables,
         features,
         workspaceId: activeWorkspace?.id,
+        repository: hasChoices(repository) ? toRequest(repository) : undefined,
       });
       router.push(created?.id ? `/services/${created.id}` : "/services");
     } catch (err) {
@@ -418,6 +429,14 @@ export default function NewServicePage() {
                 ))}
               </ul>
             )}
+          </Section>
+
+          <Section index={4} title="Repository">
+            <RepositoryOptionsForm
+              value={repository}
+              onChange={setRepository}
+              branchError={repositoryErrors[0]}
+            />
           </Section>
 
           <div className="space-y-4 border-t border-line pt-6">

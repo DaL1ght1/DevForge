@@ -141,7 +141,7 @@ type blockingPusher struct {
 	release      chan struct{}
 }
 
-func (p *blockingPusher) PushProject(context.Context, *generator.Project, string, git.TokenSource, bool) error {
+func (p *blockingPusher) PushProject(context.Context, *generator.Project, string, git.TokenSource, bool, string) error {
 	n := p.active.Add(1)
 	for {
 		peak := p.peak.Load()

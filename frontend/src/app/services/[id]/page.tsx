@@ -285,6 +285,23 @@ export default function ServiceDetailPage() {
             )}
           </div>
         )}
+        {service.status === "PUSHED" &&
+          (service.repositoryWarnings?.length ?? 0) > 0 && (
+            <div className="mt-5 rounded-md border-l-4 border-l-warn bg-warn-wash px-4 py-3 text-sm">
+              <p className="font-semibold text-ink">
+                The code is on GitHub, but some repository settings were not
+                applied
+              </p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5 text-ink-2">
+                {service.repositoryWarnings!.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+              <p className="mt-2 text-ink-2">
+                You can change these in the repository settings on GitHub.
+              </p>
+            </div>
+          )}
         <ErrorAlert error={retryError} className="mt-4" />
       </section>
 

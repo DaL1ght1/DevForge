@@ -55,7 +55,7 @@ type UserTokenSource interface {
 }
 
 type RepoPusher interface {
-	PushProject(ctx context.Context, project *generator.Project, remoteURL string, tokens git.TokenSource, force bool) error
+	PushProject(ctx context.Context, project *generator.Project, remoteURL string, tokens git.TokenSource, force bool, branch string) error
 }
 
 type JobTracker interface {
@@ -404,7 +404,8 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 	}
 
 	w.reportProgress(ctx, req, model.StagePushing)
-	if err := w.push(ctx, project, repo.CloneURL, tokens, reused); err != nil {
+	warnings := w.addExtraFiles(ctx, client, req, project)
+	if err := w.push(ctx, project, repo.CloneURL, tokens, reused, req.Branch()); err != nil {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		if deleteErr := client.DeleteRepository(cleanupCtx, req.OwnerLogin, req.ServiceName, repo.ID); deleteErr != nil {
@@ -417,10 +418,11 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 	resp.Status = statusCompleted
 	resp.RepositoryURL = repo.HTMLURL
 	resp.RepositoryID = repo.ID
+	resp.Warnings = append(warnings, applySettings(ctx, client, req)...)
 	return resp
 }
 
-func (w *ProvisionWorker) push(ctx context.Context, project *generator.Project, remoteURL string, tokens git.TokenSource, force bool) error {
+func (w *ProvisionWorker) push(ctx context.Context, project *generator.Project, remoteURL string, tokens git.TokenSource, force bool, branch string) error {
 	var err error
 	for attempt := range pushAttempts {
 		if attempt > 0 {
@@ -430,7 +432,7 @@ func (w *ProvisionWorker) push(ctx context.Context, project *generator.Project, 
 			}
 			force = true
 		}
-		if err = w.deps.Pusher.PushProject(ctx, project, remoteURL, tokens, force); err == nil {
+		if err = w.deps.Pusher.PushProject(ctx, project, remoteURL, tokens, force, branch); err == nil {
 			return nil
 		}
 	}

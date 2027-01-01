@@ -132,8 +132,14 @@ class KafkaServiceImplementationIntegrationTest {
   @Autowired private TemplateSynchronizer templateSynchronizer;
   @Autowired private TemplateArtifactRepository templateArtifactRepository;
 
+  @Autowired
+  private com.example.devforge.repository.GithubAccountRepository githubAccountRepository;
+
+  @Autowired private tools.jackson.databind.json.JsonMapper jsonMapper;
+
   @BeforeEach
   void cleanDatabase() {
+    githubAccountRepository.deleteAll();
     githubInstallationRepository.deleteAll();
     outboxEventRepository.deleteAll();
     provisioningJobRepository.deleteAll();
@@ -296,6 +302,73 @@ class KafkaServiceImplementationIntegrationTest {
   }
 
   @Test
+  void repositoryOptionsReachTheWorkerWithWorkspaceAdminsAsCodeOwners() {
+    User user = saveUser();
+    saveInstallation(user);
+    githubAccountRepository.save(
+        com.example.devforge.entity.GithubAccount.builder()
+            .user(user)
+            .githubUserId(Math.abs(UUID.randomUUID().getMostSignificantBits()))
+            .login("alice-gh")
+            .build());
+    TemplateVersion version = saveTemplateVersion();
+
+    appServiceService.createService(
+        user.getKeycloakId(),
+        new AppServiceCreationDto(
+            "opt-" + UUID.randomUUID().toString().substring(0, 8),
+            null,
+            version.getId(),
+            null,
+            null,
+            null,
+            new com.example.devforge.dto.RepositoryOptions(
+                "public", "trunk", true, List.of("java", "java", "payments"), "mit", true)));
+
+    ProvisionerClient.ProvisionRequest sent =
+        jsonMapper.readValue(
+            outboxEventRepository.findAll().getFirst().getPayload(),
+            ProvisionerClient.ProvisionRequest.class);
+    assertThat(sent.contractVersion()).isEqualTo(ProvisionerClient.CONTRACT_VERSION);
+    assertThat(sent.visibility()).isEqualTo("public");
+    assertThat(sent.extras().defaultBranch()).isEqualTo("trunk");
+    assertThat(sent.extras().protectDefaultBranch()).isTrue();
+    assertThat(sent.extras().topics()).containsExactly("java", "payments");
+    assertThat(sent.extras().license()).isEqualTo("mit");
+    assertThat(sent.extras().codeOwners()).containsExactly("alice-gh");
+  }
+
+  @Test
+  void warningsFromTheWorkerAreKeptOnThePushedService() {
+    AppService service = saveService();
+
+    send(
+        new ProvisionerClient.ProvisionResponse(
+            null,
+            service.getId(),
+            null,
+            service.getName(),
+            null,
+            "https://github.com/example/demo",
+            null,
+            "COMPLETED",
+            null,
+            List.of("adding topics failed: GitHub returned an error", "protecting main failed")));
+
+    await()
+        .atMost(Duration.ofSeconds(15))
+        .untilAsserted(
+            () ->
+                assertThat(
+                        appServiceRepository
+                            .findById(service.getId())
+                            .orElseThrow()
+                            .getRepositoryWarnings())
+                    .isEqualTo(
+                        "adding topics failed: GitHub returned an error\nprotecting main failed"));
+  }
+
+  @Test
   void provisionRequestIsRecordedInOutboxAndMarkedSent() {
     User user = saveUser();
     saveInstallation(user);
@@ -415,8 +488,8 @@ class KafkaServiceImplementationIntegrationTest {
                   .allSatisfy(s -> assertThat(s.status()).isEqualTo(ServiceStatus.PUSHED))
                   .extracting(ApplicationResponse.ServiceSummary::repositoryUrl)
                   .containsExactly(
-                      app.repositoryUrl() + "/tree/main/services/ord-" + suffix,
-                      app.repositoryUrl() + "/tree/main/services/bil-" + suffix);
+                      app.repositoryUrl() + "/tree/HEAD/services/ord-" + suffix,
+                      app.repositoryUrl() + "/tree/HEAD/services/bil-" + suffix);
             });
   }
 

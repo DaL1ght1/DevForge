@@ -66,7 +66,8 @@ class AppServiceRetryTest {
           mock(ServiceTeardown.class),
           outbox,
           jsonMapper,
-          mock(AuditLog.class));
+          mock(AuditLog.class),
+          mock(com.example.devforge.client.RepositoryExtrasResolver.class));
 
   private final UUID user = UUID.randomUUID();
   private final UUID serviceId = UUID.randomUUID();

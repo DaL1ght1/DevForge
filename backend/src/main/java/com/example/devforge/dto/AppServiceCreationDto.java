@@ -25,8 +25,19 @@ public record AppServiceCreationDto(
     UUID workspaceId,
     @Size(max = 30) Map<@Size(max = 50) String, @Size(max = 200) String> variables,
     @Size(max = 30)
-        Map<@Size(max = 50) String, @Size(max = 30) List<@Size(max = 50) String>> features)
+        Map<@Size(max = 50) String, @Size(max = 30) List<@Size(max = 50) String>> features,
+    @jakarta.validation.Valid RepositoryOptions repository)
     implements Serializable {
+
+  public AppServiceCreationDto(
+      String name,
+      String description,
+      UUID templateVersionId,
+      UUID workspaceId,
+      Map<String, String> variables,
+      Map<String, List<String>> features) {
+    this(name, description, templateVersionId, workspaceId, variables, features, null);
+  }
 
   public AppServiceCreationDto(String name, String description, UUID templateVersionId) {
     this(name, description, templateVersionId, null, null, null);

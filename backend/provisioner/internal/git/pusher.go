@@ -34,11 +34,15 @@ func NewPusher() *Pusher {
 
 const (
 	commitMessage = "chore: initial service scaffold by DevForge"
-	mainBranch    = "refs/heads/main"
+	mainBranch    = "main"
 )
 
-func (p *Pusher) PushProject(ctx context.Context, project *generator.Project, remoteURL string, tokens TokenSource, force bool) error {
-	repo, err := commitProject(project)
+func (p *Pusher) PushProject(ctx context.Context, project *generator.Project, remoteURL string, tokens TokenSource, force bool, branch string) error {
+	if branch == "" {
+		branch = mainBranch
+	}
+	ref := "refs/heads/" + branch
+	repo, err := commitProject(project, ref)
 	if err != nil {
 		return err
 	}
@@ -51,7 +55,7 @@ func (p *Pusher) PushProject(ctx context.Context, project *generator.Project, re
 	}
 	err = repo.PushContext(ctx, &git.PushOptions{
 		RemoteName: "origin",
-		RefSpecs:   []config.RefSpec{config.RefSpec(mainBranch + ":" + mainBranch)},
+		RefSpecs:   []config.RefSpec{config.RefSpec(ref + ":" + ref)},
 		Auth:       &http.BasicAuth{Username: "x-access-token", Password: token},
 		Force:      force,
 	})
@@ -61,10 +65,10 @@ func (p *Pusher) PushProject(ctx context.Context, project *generator.Project, re
 	return nil
 }
 
-func commitProject(project *generator.Project) (*git.Repository, error) {
+func commitProject(project *generator.Project, ref string) (*git.Repository, error) {
 	worktreeFS := memfs.New()
 	repo, err := git.InitWithOptions(memory.NewStorage(), worktreeFS, git.InitOptions{
-		DefaultBranch: plumbing.ReferenceName(mainBranch),
+		DefaultBranch: plumbing.ReferenceName(ref),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("git init failed: %w", err)

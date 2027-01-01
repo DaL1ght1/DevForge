@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ProvisionerClient {
 
-  public static final int CONTRACT_VERSION = 5;
+  public static final int CONTRACT_VERSION = 6;
 
   public record ProvisionRequest(
       int contractVersion,
@@ -35,7 +35,62 @@ public class ProvisionerClient {
       String ownerType,
       String visibility,
       String action,
-      Long repositoryId) {}
+      Long repositoryId,
+      RepositoryExtras extras) {
+
+    public ProvisionRequest(
+        int contractVersion,
+        UUID jobId,
+        UUID serviceId,
+        UUID applicationId,
+        String serviceName,
+        String templateName,
+        String templateVersion,
+        String artifactDigest,
+        String packageName,
+        String className,
+        String description,
+        Map<String, String> variables,
+        Map<String, List<String>> features,
+        List<ApplicationServiceSpec> services,
+        Long installationId,
+        String ownerLogin,
+        String ownerType,
+        String visibility,
+        String action,
+        Long repositoryId) {
+      this(
+          contractVersion,
+          jobId,
+          serviceId,
+          applicationId,
+          serviceName,
+          templateName,
+          templateVersion,
+          artifactDigest,
+          packageName,
+          className,
+          description,
+          variables,
+          features,
+          services,
+          installationId,
+          ownerLogin,
+          ownerType,
+          visibility,
+          action,
+          repositoryId,
+          null);
+    }
+  }
+
+  public record RepositoryExtras(
+      String defaultBranch,
+      boolean protectDefaultBranch,
+      List<String> topics,
+      String license,
+      String licenseHolder,
+      List<String> codeOwners) {}
 
   public record RenderRequest(
       String serviceName,
@@ -82,5 +137,30 @@ public class ProvisionerClient {
       String repositoryUrl,
       Long repositoryId,
       String status,
-      String errorMessage) {}
+      String errorMessage,
+      List<String> warnings) {
+
+    public ProvisionResponse(
+        UUID jobId,
+        UUID serviceId,
+        UUID applicationId,
+        String serviceName,
+        String outputPath,
+        String repositoryUrl,
+        Long repositoryId,
+        String status,
+        String errorMessage) {
+      this(
+          jobId,
+          serviceId,
+          applicationId,
+          serviceName,
+          outputPath,
+          repositoryUrl,
+          repositoryId,
+          status,
+          errorMessage,
+          null);
+    }
+  }
 }

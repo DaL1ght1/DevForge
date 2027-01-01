@@ -69,6 +69,7 @@ public class AppServiceImplementation implements AppServiceService {
   private final OutboxEventRepository outboxEvents;
   private final JsonMapper jsonMapper;
   private final AuditLog audit;
+  private final com.example.devforge.client.RepositoryExtrasResolver repositoryExtras;
 
   @Override
   @Transactional
@@ -142,9 +143,10 @@ public class AppServiceImplementation implements AppServiceService {
             installation.getAccountType() == GithubAccountType.ORGANIZATION
                 ? "Organization"
                 : "User",
-            "private",
+            repositoryOptions(appServiceDto).visibilityOrDefault(),
             ProvisioningAction.PROVISION.name(),
-            null);
+            null,
+            repositoryExtras.resolve(appServiceDto.repository(), workspace.getId()));
     eventPublisher.publishEvent(new ProvisionRequestedEvent(provRequest));
     audit.record(
         workspace,
@@ -262,7 +264,8 @@ public class AppServiceImplementation implements AppServiceService {
                     : "User",
                 previous.visibility(),
                 ProvisioningAction.PROVISION.name(),
-                null)));
+                null,
+                previous.extras())));
     audit.record(
         service.getWorkspace(),
         actor,
@@ -338,5 +341,12 @@ public class AppServiceImplementation implements AppServiceService {
                         Instant.now())
                     == 1)
         .orElse(true);
+  }
+
+  private static com.example.devforge.dto.RepositoryOptions repositoryOptions(
+      AppServiceCreationDto dto) {
+    return dto.repository() != null
+        ? dto.repository()
+        : new com.example.devforge.dto.RepositoryOptions(null, null, false, null, null, false);
   }
 }

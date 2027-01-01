@@ -66,6 +66,7 @@ public class ApplicationServiceImplementation implements ApplicationService {
   private final ApplicationEventPublisher eventPublisher;
   private final AuditLog audit;
   private final JsonMapper jsonMapper;
+  private final com.example.devforge.client.RepositoryExtrasResolver repositoryExtras;
 
   @Override
   @Transactional
@@ -163,9 +164,10 @@ public class ApplicationServiceImplementation implements ApplicationService {
                 installation.getAccountType() == GithubAccountType.ORGANIZATION
                     ? "Organization"
                     : "User",
-                "private",
+                dto.repository() == null ? "private" : dto.repository().visibilityOrDefault(),
                 ProvisioningAction.PROVISION.name(),
-                null)));
+                null,
+                repositoryExtras.resolve(dto.repository(), workspace.getId()))));
     audit.record(
         workspace,
         user,

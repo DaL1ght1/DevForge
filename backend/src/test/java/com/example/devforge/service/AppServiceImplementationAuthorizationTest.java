@@ -74,7 +74,8 @@ class AppServiceImplementationAuthorizationTest {
           mock(ServiceTeardown.class),
           mock(OutboxEventRepository.class),
           JsonMapper.builder().build(),
-          mock(AuditLog.class));
+          mock(AuditLog.class),
+          mock(com.example.devforge.client.RepositoryExtrasResolver.class));
 
   private final UUID userA = UUID.randomUUID();
   private final UUID orgId = UUID.randomUUID();

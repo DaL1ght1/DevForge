@@ -3,6 +3,7 @@ package com.example.devforge.dto;
 import com.example.devforge.entity.ServiceStatus;
 import java.io.Serializable;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public record AppServiceResponse(
@@ -17,5 +18,6 @@ public record AppServiceResponse(
     UserResponseDto owner,
     WorkspaceSummaryResponse workspace,
     Instant createdAt,
-    Instant updatedAt)
+    Instant updatedAt,
+    List<String> repositoryWarnings)
     implements Serializable {}

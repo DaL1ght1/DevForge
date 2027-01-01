@@ -84,7 +84,8 @@ class AppServiceImplementationTest {
           mock(ServiceTeardown.class),
           mock(OutboxEventRepository.class),
           JsonMapper.builder().build(),
-          mock(AuditLog.class));
+          mock(AuditLog.class),
+          mock(com.example.devforge.client.RepositoryExtrasResolver.class));
 
   private final UUID userKeycloakId = UUID.randomUUID();
   private final UUID templateVersionId = UUID.randomUUID();
