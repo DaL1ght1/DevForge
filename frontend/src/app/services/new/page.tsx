@@ -514,7 +514,11 @@ export default function NewServicePage() {
               />
               <Cell
                 label="Options"
-                value={chosen.length ? chosen.join(", ") : "Defaults"}
+                value={
+                  chosen.length
+                    ? chosen.map((c) => c.option).join(", ")
+                    : "Defaults"
+                }
               />
             </dl>
           </div>

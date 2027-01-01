@@ -188,7 +188,7 @@ function OptionCard({
       >
         {selected && <Check className="h-3 w-3 text-signal-ink stroke-3" />}
       </span>
-      <span className="min-w-0">
+      <span className="min-w-0 [overflow-wrap:anywhere]">
         <span className="block text-sm font-medium text-ink">{label}</span>
         {(blocked || description) && (
           <span className="block text-xs text-ink-3 mt-0.5">
