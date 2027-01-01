@@ -85,6 +85,7 @@ devforge:
     queue-timeout: 2s
   outbox:
     poll-interval: ${OUTBOX_POLL_INTERVAL:2s}
+    retention: ${OUTBOX_RETENTION:7d}
   ephemeral:
     # memory: single instance only; redis: shared by every backend instance
     store: ${EPHEMERAL_STORE:memory}
