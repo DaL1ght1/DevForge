@@ -86,6 +86,7 @@ devforge:
   outbox:
     poll-interval: ${OUTBOX_POLL_INTERVAL:2s}
     retention: ${OUTBOX_RETENTION:7d}
+    purge-batch: ${OUTBOX_PURGE_BATCH:100}
   ephemeral:
     # memory: single instance only; redis: shared by every backend instance
     store: ${EPHEMERAL_STORE:memory}

@@ -13,9 +13,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Deletes outbox rows that were sent longer ago than the retention period, so the table does not
- * grow with every provisioning job. Runs on one instance at a time thanks to a transaction-scoped
- * advisory lock, in batches so a backlog cannot turn into one huge transaction. Unsent rows are
- * never touched.
+ * grow with every provisioning job. Deletes in batches, each in its own transaction, so a backlog
+ * cannot turn into one huge transaction; a transaction-scoped advisory lock keeps two instances
+ * from purging at the same time. Unsent rows are never touched.
  */
 @Slf4j
 @Component
@@ -53,7 +53,7 @@ public class OutboxCleanup {
       total += deleted;
     } while (deleted == outbox.purgeBatch());
     if (total > 0) {
-      log.info("Outbox cleanup purged {} sent rows older than {}", total, outbox.retention());
+      log.info("Outbox cleanup purged {} sent rows sent before {}", total, before);
     }
     return total;
   }

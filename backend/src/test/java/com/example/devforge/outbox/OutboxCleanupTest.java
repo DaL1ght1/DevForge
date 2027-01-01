@@ -2,11 +2,13 @@ package com.example.devforge.outbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.example.devforge.repository.OutboxEventRepository;
@@ -53,7 +55,7 @@ class OutboxCleanupTest {
 
     assertThat(cleanup.purgeExpired()).isEqualTo(3);
 
-    verify(events, org.mockito.Mockito.times(2)).deleteSentBefore(before, 2);
+    verify(events, times(2)).deleteSentBefore(before, 2);
   }
 
   @Test
@@ -62,6 +64,6 @@ class OutboxCleanupTest {
 
     assertThat(cleanup.purgeExpired()).isZero();
 
-    verify(events, never()).deleteSentBefore(any(), org.mockito.ArgumentMatchers.anyInt());
+    verify(events, never()).deleteSentBefore(any(), anyInt());
   }
 }
