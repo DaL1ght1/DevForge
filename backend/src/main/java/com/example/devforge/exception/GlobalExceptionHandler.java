@@ -11,6 +11,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @Slf4j
 @RestControllerAdvice
@@ -27,6 +29,22 @@ public class GlobalExceptionHandler {
             HttpStatus.NOT_FOUND.value(),
             "Resource Not Found",
             ex.getMessage(),
+            request.getRequestURI());
+
+    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+  }
+
+  @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
+  public ResponseEntity<ApiErrorResponse> handleUnknownRoute(
+      Exception ex, HttpServletRequest request) {
+
+    log.warn("No handler for path [{}]", request.getRequestURI());
+
+    ApiErrorResponse error =
+        new ApiErrorResponse(
+            HttpStatus.NOT_FOUND.value(),
+            "Resource Not Found",
+            "No resource found at " + request.getRequestURI(),
             request.getRequestURI());
 
     return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
