@@ -19,6 +19,7 @@ import (
 	"devforge/provisioner/internal/httpapi"
 	provKafka "devforge/provisioner/internal/kafka"
 	"devforge/provisioner/internal/metrics"
+	"devforge/provisioner/internal/tracing"
 )
 
 func main() {
@@ -55,6 +56,15 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	metrics.Serve(ctx, cfg.MetricsAddr)
+	shutdownTracing, err := tracing.Setup(ctx, "devforge-provisioner")
+	if err != nil {
+		log.Fatalf("[Tracing] %v", err)
+	}
+	defer func() {
+		flush, cancelFlush := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancelFlush()
+		_ = shutdownTracing(flush)
+	}()
 
 	worker := provKafka.NewProvisionWorker(provKafka.Options{
 		Brokers:       cfg.KafkaBrokers,

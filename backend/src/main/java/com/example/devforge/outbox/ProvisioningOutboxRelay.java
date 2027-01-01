@@ -55,7 +55,11 @@ public class ProvisioningOutboxRelay {
       try {
         ProvisionerClient.ProvisionRequest request =
             jsonMapper.readValue(event.getPayload(), ProvisionerClient.ProvisionRequest.class);
-        kafkaService.sendProvisionRequest(event.getTopic(), event.getMessageKey(), request);
+        com.example.devforge.observability.TraceContext.within(
+            event.getTraceParent(),
+            () ->
+                kafkaService.sendProvisionRequest(
+                    event.getTopic(), event.getMessageKey(), request));
       } catch (RuntimeException e) {
         event.setAttempts(event.getAttempts() + 1);
         event.setLastError(truncate(e.getMessage()));

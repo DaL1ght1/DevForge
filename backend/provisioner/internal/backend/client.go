@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"devforge/provisioner/internal/tracing"
 )
 
 type Client struct {
@@ -33,6 +35,7 @@ func (c *Client) UserToken(ctx context.Context, jobID string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("building user token request: %w", err)
 	}
+	tracing.InjectHTTP(ctx, req.Header)
 	req.Header.Set("X-Internal-Token", c.token)
 	req.Header.Set("Accept", "application/json")
 
@@ -116,6 +119,7 @@ func (c *Client) do(ctx context.Context, method, path string, payload []byte, li
 	if err != nil {
 		return nil, 0, fmt.Errorf("building %s %s: %w", method, path, err)
 	}
+	tracing.InjectHTTP(ctx, req.Header)
 	req.Header.Set("X-Internal-Token", c.token)
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")

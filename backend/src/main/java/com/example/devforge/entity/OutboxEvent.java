@@ -34,6 +34,9 @@ public class OutboxEvent {
   @Column(name = "job_id")
   private UUID jobId;
 
+  @Column(name = "trace_parent", length = 64)
+  private String traceParent;
+
   @Column(name = "attempts", nullable = false)
   @Builder.Default
   private int attempts = 0;

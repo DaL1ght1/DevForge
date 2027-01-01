@@ -3,11 +3,13 @@ package kafka
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"devforge/provisioner/internal/model"
+	"devforge/provisioner/internal/tracing"
 
 	kafka "github.com/segmentio/kafka-go"
 )
@@ -101,5 +103,26 @@ func TestDeadLetterKeepsPayloadAndRecordsReason(t *testing.T) {
 	}
 	if string(got.Value) != "{not json" || headers[errorHeader] != "malformed JSON" || headers["x-devforge-source"] != "req/2/9" {
 		t.Fatalf("unexpected dead letter: value=%q headers=%v", got.Value, headers)
+	}
+}
+
+func TestResponseCarriesTheJobTrace(t *testing.T) {
+	writer := &fakeWriter{}
+	w := newWorker(nil, writer, Dependencies{RetryBackoff: time.Millisecond})
+	parent := "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+	ctx, span := tracing.StartJob(context.Background(), []kafka.Header{{Key: "traceparent", Value: []byte(parent)}}, "PROVISION")
+	defer span.End()
+
+	if err := w.publishResponse(ctx, model.ProvisionResponse{ServiceID: "s", Status: statusCompleted}); err != nil {
+		t.Fatalf("publishResponse: %v", err)
+	}
+	var got string
+	for _, h := range writer.written[0].Headers {
+		if h.Key == "traceparent" {
+			got = string(h.Value)
+		}
+	}
+	if !strings.HasPrefix(got, "00-4bf92f3577b34da6a3ce929d0e0e4736-") {
+		t.Fatalf("response traceparent %q is not in the job's trace", got)
 	}
 }

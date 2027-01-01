@@ -16,8 +16,10 @@ import (
 	"devforge/provisioner/internal/github"
 	"devforge/provisioner/internal/metrics"
 	"devforge/provisioner/internal/model"
+	"devforge/provisioner/internal/tracing"
 
 	kafka "github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 const (
@@ -277,9 +279,18 @@ func (w *ProvisionWorker) consume(ctx context.Context, id int, reader *kafka.Rea
 			id, req.ServiceName, req.ServiceID, req.JobID, req.OwnerType, req.OwnerLogin, req.InstallationID)
 		metrics.JobsInFlight.Inc()
 		started := time.Now()
-		resp := w.executeProvision(ctx, req)
+		jobCtx, span := tracing.StartJob(ctx, msg.Headers, req.Action,
+			attribute.String("devforge.job_id", req.JobID),
+			attribute.String("devforge.service", req.ServiceName),
+			attribute.String("devforge.template", req.TemplateName+" "+req.TemplateVersion))
+		resp := w.executeProvision(jobCtx, req)
 		metrics.JobsInFlight.Dec()
+		span.SetAttributes(attribute.String("devforge.outcome", resp.Status))
+		if resp.Status == statusFailed {
+			tracing.Fail(span, resp.ErrorMessage)
+		}
 		if ctx.Err() != nil {
+			span.End()
 			return
 		}
 		metrics.ObserveJob(resp.Status, time.Since(started))
@@ -291,10 +302,12 @@ func (w *ProvisionWorker) consume(ctx context.Context, id int, reader *kafka.Rea
 				id, resp.ServiceName, resp.ServiceID, resp.ErrorMessage)
 		}
 		if resp.Status != statusSkipped {
-			if err := w.publishResponse(ctx, resp); err != nil {
+			if err := w.publishResponse(jobCtx, resp); err != nil {
+				span.End()
 				continue
 			}
 		}
+		span.End()
 		if err := reader.CommitMessages(ctx, msg); err != nil {
 			log.Printf("[Kafka Worker %d] Failed to commit offset for service [%s]: %v", id, resp.ServiceName, err)
 		}
@@ -370,7 +383,8 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 
 	w.reportProgress(ctx, req, model.StageRendering)
 	renderStarted := time.Now()
-	project, err := w.deps.Generator.Render(ctx, model.GenerationRequest{
+	renderCtx, renderSpan := tracing.Start(ctx, "render template")
+	project, err := w.deps.Generator.Render(renderCtx, model.GenerationRequest{
 		ServiceName:     req.ServiceName,
 		TemplateName:    req.TemplateName,
 		TemplateVersion: req.TemplateVersion,
@@ -383,6 +397,7 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 		Services:        req.Services,
 	})
 	metrics.RenderDuration.WithLabelValues("provision").Observe(time.Since(renderStarted).Seconds())
+	tracing.End(renderSpan, err)
 	if err != nil {
 		resp.ErrorMessage = fmt.Sprintf("generator failed: %v", err)
 		return resp
@@ -395,16 +410,19 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 	}
 
 	w.reportProgress(ctx, req, model.StageCreatingRepository)
-	repo, reused, err := ensureRepository(ctx, client, req, claim.RepositoryID)
+	repoCtx, repoSpan := tracing.Start(ctx, "create repository")
+	repo, reused, err := ensureRepository(repoCtx, client, req, claim.RepositoryID)
 	if errors.Is(err, github.ErrNotPermitted) && req.OwnerType == model.OwnerTypeUser && w.deps.UserTokens != nil {
 		log.Printf("[Kafka Worker] Installation token cannot create repos for user %q; using the owner's user token", req.OwnerLogin)
-		client, tokens, err = w.userTokenClient(ctx, req.JobID)
+		client, tokens, err = w.userTokenClient(repoCtx, req.JobID)
 		if err != nil {
+			tracing.End(repoSpan, err)
 			resp.ErrorMessage = fmt.Sprintf("github user authorization failed: %v", err)
 			return resp
 		}
-		repo, reused, err = ensureRepository(ctx, client, req, claim.RepositoryID)
+		repo, reused, err = ensureRepository(repoCtx, client, req, claim.RepositoryID)
 	}
+	tracing.End(repoSpan, err)
 	if err != nil {
 		if errors.Is(err, github.ErrRepositoryExists) {
 			resp.ErrorMessage = fmt.Sprintf("a repository named %q already exists in %s", req.ServiceName, req.OwnerLogin)
@@ -421,20 +439,25 @@ func (w *ProvisionWorker) executeProvision(ctx context.Context, req model.Provis
 
 	w.reportProgress(ctx, req, model.StagePushing)
 	warnings := w.addExtraFiles(ctx, client, req, project)
-	if err := w.push(ctx, project, repo.CloneURL, tokens, reused, req.Branch()); err != nil {
+	pushCtx, pushSpan := tracing.Start(ctx, "push files")
+	pushErr := w.push(pushCtx, project, repo.CloneURL, tokens, reused, req.Branch())
+	tracing.End(pushSpan, pushErr)
+	if pushErr != nil {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		if deleteErr := client.DeleteRepository(cleanupCtx, req.OwnerLogin, req.ServiceName, repo.ID); deleteErr != nil {
 			log.Printf("[Kafka Worker] Failed to clean up repository [%s]: %v", req.ServiceName, deleteErr)
 		}
-		resp.ErrorMessage = fmt.Sprintf("git push failed: %v", err)
+		resp.ErrorMessage = fmt.Sprintf("git push failed: %v", pushErr)
 		return resp
 	}
 
 	resp.Status = statusCompleted
 	resp.RepositoryURL = repo.HTMLURL
 	resp.RepositoryID = repo.ID
-	resp.Warnings = append(warnings, applySettings(ctx, client, req)...)
+	settingsCtx, settingsSpan := tracing.Start(ctx, "configure repository")
+	resp.Warnings = append(warnings, applySettings(settingsCtx, client, req)...)
+	settingsSpan.End()
 	return resp
 }
 
@@ -576,7 +599,7 @@ func (w *ProvisionWorker) reportProgress(ctx context.Context, req model.Provisio
 	if err != nil {
 		return
 	}
-	if err := w.progress.WriteMessages(ctx, kafka.Message{Key: []byte(req.JobID), Value: value}); err != nil {
+	if err := w.progress.WriteMessages(ctx, kafka.Message{Key: []byte(req.JobID), Value: value, Headers: tracing.Headers(ctx)}); err != nil {
 		log.Printf("[Kafka Worker] Progress event %s for job %s not sent: %v", stage, req.JobID, err)
 	}
 }
@@ -588,7 +611,7 @@ func (w *ProvisionWorker) publishResponse(ctx context.Context, resp model.Provis
 		return err
 	}
 
-	message := kafka.Message{Key: []byte(resp.ServiceID), Value: payload}
+	message := kafka.Message{Key: []byte(resp.ServiceID), Value: payload, Headers: tracing.Headers(ctx)}
 	for attempt := range publishAttempts {
 		if attempt > 0 {
 			if waitErr := w.wait(ctx, attempt); waitErr != nil {

@@ -165,7 +165,7 @@ GitHub Actions runs checks for the stack that changed, builds generated template
 
 ## Observability
 
-Start Prometheus and Grafana next to the stack:
+Start Prometheus, Tempo and Grafana next to the stack:
 
 ```bash
 cd backend
@@ -180,6 +180,8 @@ Grafana opens on http://localhost:3001 with the **DevForge overview** dashboard 
 | Go provisioner | `provisioner:9091/metrics` (`METRICS_ADDR`, `off` to disable) | `devforge_worker_job_duration_seconds`, `devforge_worker_jobs_in_flight`, `devforge_worker_consumer_lag`, `devforge_render_duration_seconds`, GitHub calls and rate-limit headroom |
 
 The metrics ports are not published to the host, and the backend serves metrics only on its management port, so they never appear on the public API.
+
+**Traces.** Add `OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4318` to `backend/.env` (use `http://localhost:4318` for a backend run outside Docker) and restart the backend and provisioner. About 10% of requests are traced (`TRACING_SAMPLING` for the backend, `OTEL_TRACES_SAMPLER_ARG` for the provisioner; the provisioner follows the backend's decision). One trace follows a service from the HTTP request through the transactional outbox (the `traceparent` is stored with the outbox row and restored when the relay sends), the Kafka request, the worker's render, repository, push and configure steps and its calls back to the API, to the Kafka response handled by the backend. Leave the variable unset and nothing is exported.
 
 ## Try the generator without the app
 

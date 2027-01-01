@@ -29,6 +29,7 @@ public class ProvisioningOutbox {
             .messageKey(request.serviceId().toString())
             .payload(jsonMapper.writeValueAsString(request))
             .jobId(request.jobId())
+            .traceParent(com.example.devforge.observability.TraceContext.capture())
             .build());
   }
 
