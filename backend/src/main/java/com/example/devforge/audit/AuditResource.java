@@ -6,5 +6,6 @@ public enum AuditResource {
   GITHUB,
   SERVICE,
   APPLICATION,
-  TEMPLATE
+  TEMPLATE,
+  TOKEN
 }

@@ -40,7 +40,10 @@ public class SecurityConfig {
       HttpSecurity http,
       RateLimiter rateLimiter,
       RateLimitProperties rateLimitProperties,
-      JsonMapper jsonMapper) {
+      JsonMapper jsonMapper,
+      org.springframework.security.oauth2.jwt.JwtDecoder jwtDecoder,
+      com.example.devforge.token.ApiTokenRepository apiTokens,
+      org.springframework.transaction.support.TransactionTemplate transactions) {
     http.csrf(AbstractHttpConfigurer::disable)
         .cors(Customizer.withDefaults())
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -81,8 +84,16 @@ public class SecurityConfig {
             oauth2 ->
                 oauth2
                     .bearerTokenResolver(bearerTokenResolver())
-                    .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
+                    .jwt(
+                        jwt ->
+                            jwt.decoder(
+                                    new com.example.devforge.token.ApiTokenDecoder(
+                                        jwtDecoder, apiTokens, transactions))
+                                .jwtAuthenticationConverter(jwtAuthenticationConverter())))
         .addFilterBefore(new CsrfHeaderFilter(), BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(
+            new com.example.devforge.token.ApiTokenScopeFilter(),
+            BearerTokenAuthenticationFilter.class)
         .addFilterAfter(
             new RateLimitFilter(rateLimiter, rateLimitProperties, jsonMapper),
             BearerTokenAuthenticationFilter.class);

@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/Input";
 import { ErrorAlert } from "@/components/common/ErrorAlert";
 import { useAuth } from "@/context/AuthContext";
 import { usersApi } from "@/lib/api/users";
+import { TokensCard } from "@/components/profile/TokensCard";
 
 export default function ProfilePage() {
   const { user, refreshProfile } = useAuth();
@@ -169,6 +170,9 @@ export default function ProfilePage() {
           </form>
         </CardContent>
       </Card>
+      <div className="mt-6">
+        <TokensCard />
+      </div>
     </Page>
   );
 }

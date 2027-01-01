@@ -33,6 +33,8 @@ const VERBS: Record<AuditAction, [string, Tone]> = {
   TEMPLATE_MADE_PRIVATE: ["made private", "neutral"],
   TEMPLATE_APPROVED: ["approved sharing", "ok"],
   TEMPLATE_REJECTED: ["kept private", "warn"],
+  TOKEN_CREATED: ["created the access token", "neutral"],
+  TOKEN_REVOKED: ["revoked the access token", "warn"],
 };
 
 function text(value: unknown): string | null {

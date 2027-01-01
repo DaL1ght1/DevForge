@@ -5,6 +5,7 @@ import {
   Boxes,
   Download,
   GitBranch,
+  KeySquare,
   LayoutTemplate,
   Loader2,
   Network,
@@ -29,6 +30,7 @@ const ICONS: Record<AuditResource, typeof Boxes> = {
   SERVICE: Boxes,
   APPLICATION: Network,
   TEMPLATE: LayoutTemplate,
+  TOKEN: KeySquare,
 };
 
 const TONES: Record<Tone, string> = {

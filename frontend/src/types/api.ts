@@ -411,10 +411,18 @@ export type AuditAction =
   | "TEMPLATE_SHARING_REQUESTED"
   | "TEMPLATE_MADE_PRIVATE"
   | "TEMPLATE_APPROVED"
-  | "TEMPLATE_REJECTED";
+  | "TEMPLATE_REJECTED"
+  | "TOKEN_CREATED"
+  | "TOKEN_REVOKED";
 
 export type AuditResource =
-  "WORKSPACE" | "MEMBER" | "GITHUB" | "SERVICE" | "APPLICATION" | "TEMPLATE";
+  | "WORKSPACE"
+  | "MEMBER"
+  | "GITHUB"
+  | "SERVICE"
+  | "APPLICATION"
+  | "TEMPLATE"
+  | "TOKEN";
 
 export interface AuditEvent {
   id: string;
@@ -513,4 +521,32 @@ export interface NotificationFeed {
 export interface SlackSettings {
   slackConfigured: boolean;
   events: NotificationType[];
+}
+
+export type TokenScope =
+  "services:read" | "services:write" | "templates:read" | "templates:write";
+
+export interface ApiTokenResponse {
+  id: string;
+  name: string;
+  prefix: string;
+  workspaceId: string;
+  workspaceName: string;
+  scopes: TokenScope[];
+  createdAt: string;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+export interface CreatedApiTokenResponse {
+  token: ApiTokenResponse;
+  secret: string;
+}
+
+export interface CreateApiTokenRequest {
+  name: string;
+  workspaceId: string;
+  scopes: TokenScope[];
+  expiresInDays: number | null;
 }
